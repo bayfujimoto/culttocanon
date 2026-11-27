@@ -1,10 +1,10 @@
 ---
 id: FRG-2026-005
-version: 2.0.0
+version: 2.0.1
 slug: historic-vs-artistic-merit
 title: Historic vs. Artistic Merit
 created: 2026-05-17
-revised: 2026-07-07
+revised: 2026-11-27
 status: stable
 kind: essay
 register: academic
@@ -14,7 +14,7 @@ subjects:
   - music
   - games
   - internet
-visibility: public
+visibility: private
 epigraph: On the two machineries of consecration, and why the canon was never one thing
 ---
 

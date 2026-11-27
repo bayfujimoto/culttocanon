@@ -1,10 +1,10 @@
 ---
 id: FRG-2026-006
-version: 2.0.0
+version: 2.0.1
 slug: ode-to-nacho-fries
 title: An Ode to Nacho Fries
 created: 2026-05-23
-revised: 2026-07-05
+revised: 2026-11-27
 status: stable
 kind: fragment
 register: belletristic
@@ -12,7 +12,7 @@ confidence: highly-likely
 subjects:
   - food
   - personal canon
-visibility: public
+visibility: private
 ---
 
 
