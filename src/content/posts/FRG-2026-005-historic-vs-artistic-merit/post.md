@@ -5,15 +5,15 @@ slug: historic-vs-artistic-merit
 title: Historic vs. Artistic Merit
 created: 2026-05-17
 revised: 2026-11-27
+medium: film
+visibility: draft
 subjects:
   - film
   - music
   - games
   - internet
-visibility: draft
 epigraph: On the two machineries of consecration, and why the canon was never one thing
 ---
-
 
 A work must have sufficient artistic merit to be canonized; historical significance is not enough. The claim is intuitive, and it is not wrong so much as under-described. It assumes we already know three things we do not: what artistic merit is, independent of the judgments that attribute it; what a canon is, such that a single gate stands at its entrance; and, finally, who is the gatekeeper. Each assumption dissolves on contact. What survives the dissolution is a better question: not whether a work _deserves_ the canon, but which canon, consecrated by which institution, measuring which kind of value, and what the act of consecration does to the work once it is inside.
 
