@@ -3,7 +3,7 @@
 //
 //   normal   — letter keys fire actions. b/r/m switch focused pane.
 //              j/k navigate the Browse list. Enter opens the highlighted row.
-//              `t` toggles Browse tree/flat. `:` enters command mode.
+//              `:` enters command mode.
 //   command  — the statusbar's state row is replaced with an input. The user
 //              types `:e <id-or-slug>` or `:q`, Enter executes, Esc cancels.
 //
@@ -19,7 +19,7 @@ import {
 
 const COMMANDS = [
   { name: "e",    needsArg: true,  hint: "open <id-or-slug>" },
-  { name: "q",    needsArg: false, hint: "close current piece" },
+  { name: "q",    needsArg: false, hint: "close current entry" },
   { name: "home", needsArg: false, hint: "return to /" },
   { name: "bg",   needsArg: true,  hint: "<original|pixelated|duotone|off>" },
 ];
@@ -40,7 +40,6 @@ function isMobile() {
  *   handlers = {
  *     onFocusChange(paneKey),    // b/r/m fired
  *     onBrowseNav('down'|'up'|'open'),
- *     onBrowseToggle(),          // `t` fired
  *     onCommandE(arg),           // `:e <arg>`
  *     onCommandQ(),              // `:q`
  *     onCommandHome(),           // `:home`
@@ -121,23 +120,8 @@ function onKeyDown(e) {
       e.preventDefault();
       return;
     }
-    if (e.key === "h" || e.key === "ArrowLeft") {
-      handlers.onBrowseNav?.("collapse");
-      e.preventDefault();
-      return;
-    }
-    if (e.key === "l" || e.key === "ArrowRight") {
-      handlers.onBrowseNav?.("expand");
-      e.preventDefault();
-      return;
-    }
     if (e.key === "Enter") {
       handlers.onBrowseNav?.("open");
-      e.preventDefault();
-      return;
-    }
-    if (e.key === "t") {
-      handlers.onBrowseToggle?.();
       e.preventDefault();
       return;
     }

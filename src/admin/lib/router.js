@@ -2,9 +2,9 @@
 // Hash-based routing — works the same in `vite dev` and on the Netlify deploy
 // without any additional server config beyond /admin → /admin.html.
 //
-//   #/                          → dashboard (empty Manuscript)
-//   #/edit/ESS-2026-001         → edit that post
-//   #/new                       → new post form
+//   #/                          → nothing open
+//   #/edit/ENT-2026-007         → that entry open
+//   #/new                       → a new entry
 
 let handler = null;
 
@@ -28,10 +28,10 @@ export function navigate(path) {
 export function currentRoute() {
   const raw = window.location.hash.replace(/^#/, "") || "/";
   const parts = raw.split("/").filter(Boolean);
-  if (parts.length === 0)                       return { view: "dashboard" };
+  if (parts.length === 0)                       return { view: "home" };
   if (parts[0] === "new")                       return { view: "new" };
   if (parts[0] === "edit" && parts[1])          return { view: "edit", id: parts[1] };
-  return { view: "dashboard" };
+  return { view: "home" };
 }
 
 function emit() {

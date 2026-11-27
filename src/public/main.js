@@ -20,21 +20,19 @@
 import "../styles/tokens.css";
 import "../shell/shell.css";
 import "../styles/post-body.css";
-import "../styles/tree-view.css";
 import "./styles.css";
 
 import { renderShell, setMobileActivePane } from "../shell/render-shell.js";
 import { getPublicPosts }   from "../lib/post-loader.js";
 import { renderPost, renderDiff } from "../lib/post-renderer.js";
-import { getHistoryById }   from "../lib/history.js";
+import { getHistoryById, setHistory, hasHistory } from "../lib/history.js";
+import { siteVersion }      from "../lib/site-version.js";
+import publicHistory        from "virtual:public-history";
 import {
   renderBrowse,
   setSelected    as setBrowseSelected,
   moveCursor     as moveBrowseCursor,
   activateCursor as activateBrowseCursor,
-  collapseCursor as collapseBrowseCursor,
-  expandCursor   as expandBrowseCursor,
-  toggleMode     as toggleBrowseMode,
 } from "./views/browse.js";
 import { renderMarginalia } from "./views/marginalia.js";
 import { initRouter, navigate } from "./lib/router.js";
@@ -42,12 +40,12 @@ import { initModes, getFocusedPane, flashStatus } from "./lib/modes.js";
 import { initBackground, setBackgroundTreatment } from "./lib/background.js";
 
 // ── Keymap legend (single keystrokes only) + `?` help reference ──────────────
-// Per-pane groups: j/k/Enter/t only fire when Browse is focused, so they appear
+// Per-pane groups: j/k/Enter only fire when Browse is focused, so they appear
 // only in group `b`. Ex-commands (:e/:q/:home) live in the help overlay, not
 // the inline legend.
 const PUBLIC_KEYMAP_GROUPS = {
-  b: [["j/k", "navigate"], ["h/l", "collapse/expand"], ["Enter", "open"],
-      ["t", "tree/flat"], ["r", "Read"], ["m", "Marginalia"],
+  b: [["j/k", "navigate"], ["Enter", "open"],
+      ["r", "Read"], ["m", "Marginalia"],
       [":", "cmd"], ["?", "help"]],
   r: [["b", "Browse"], ["m", "Marginalia"], ["Esc", "reset"],
       [":", "cmd"], ["?", "help"]],
@@ -61,10 +59,9 @@ const PUBLIC_HELP = {
     { heading: "Panes", rows: [
       ["b", "focus Browse"], ["r", "focus Read"], ["m", "focus Marginalia"] ] },
     { heading: "Browse", rows: [
-      ["j / k", "move cursor"], ["h / l", "collapse / expand (tree)"],
-      ["Enter", "toggle group / open piece"], ["t", "toggle tree / flat"] ] },
+      ["j / k", "move cursor"], ["Enter", "open entry"] ] },
     { heading: "Command (:)", rows: [
-      [":e <id|slug>", "open a piece"], [":q", "close current piece"],
+      [":e <id|slug>", "open an entry"], [":q", "close current entry"],
       [":home", "return to /"],
       [":bg <treatment>", "background: original / pixelated / duotone / off"] ] },
     { heading: "General", rows: [
@@ -77,9 +74,19 @@ const PUBLIC_HELP = {
 // `:bg <treatment>` preference (persisted to localStorage) is restored here.
 initBackground();
 
+// ── Load posts and index by slug + id ────────────────────────────────────────
+const posts = getPublicPosts();
+const bySlug = new Map(posts.map(p => [p.slug, p]));
+const byId   = new Map(posts.map(p => [p.id,   p]));
+
+// Version history is private unless an entry is marked `history: public`.
+// The virtual module holds only those; everything else stays out of the build.
+for (const [id, hist] of Object.entries(publicHistory)) setHistory(id, hist);
+const showsHistory = (post) => post.history === "public" && hasHistory(post.id);
+
 // ── Shell ────────────────────────────────────────────────────────────────────
 renderShell(document.getElementById("app"), {
-  identity: { name: "CULT_TO_CANON", version: "v" + __THESIS_VERSION__ },
+  identity: { name: "CULT_TO_CANON", version: "v" + siteVersion(posts) },
   panes: [
     { key: "b", label: "Browse" },
     { key: "r", label: "Read" },
@@ -94,10 +101,6 @@ const browseBody = document.querySelector("#pane-b .shell-pane-body");
 const readBody   = document.querySelector("#pane-r .shell-pane-body");
 const margBody   = document.querySelector("#pane-m .shell-pane-body");
 
-// ── Load posts and index by slug + id ────────────────────────────────────────
-const posts = getPublicPosts();
-const bySlug = new Map(posts.map(p => [p.slug, p]));
-const byId   = new Map(posts.map(p => [p.id,   p]));
 
 let currentPost = null;
 let diffOpen    = false;   // true while the Read pane shows a version diff
@@ -117,7 +120,7 @@ function marginaliaOptionsFor(post, activeVersion = null) {
   return {
     allPosts:        posts,
     onSelect:        openPost,
-    versions:        getHistoryById(post.id).versions,
+    versions:        showsHistory(post) ? getHistoryById(post.id).versions : null,
     activeVersion,
     onVersionSelect: (entry) => {
       const key = entry.key || entry.version;
@@ -216,7 +219,7 @@ function showEmpty() {
   currentPost = null;
   readBody.innerHTML = `
     <div class="read-empty">
-      select a piece from Browse
+      select an entry from Browse
       <span class="read-empty-sub">— or press <kbd>:</kbd> then <kbd>e</kbd>&nbsp;&lt;id&gt;</span>
     </div>
   `;
@@ -228,7 +231,7 @@ function showNotFound(path) {
   currentPost = null;
   readBody.innerHTML = `
     <div class="read-empty">
-      no piece at <code>${path}</code>
+      nothing at <code>${path}</code>
       <span class="read-empty-sub">— press <kbd>:</kbd><kbd>home</kbd> to return</span>
     </div>
   `;
@@ -304,7 +307,10 @@ initRouter((slug, path, version) => {
     showNotFound(path);
     return;
   }
-  if (version === "current") {
+  if (version && !showsHistory(post)) {
+    // History for this entry is private: ignore the ?v= and show the entry.
+    showPost(post);
+  } else if (version === "current") {
     showCurrentDiff(post);
   } else if (version) {
     const entry = getHistoryById(post.id).versions.find(e => e.version === version);
@@ -325,16 +331,11 @@ initModes({
     if (action === "down") moveBrowseCursor("down");
     else if (action === "up") moveBrowseCursor("up");
     else if (action === "open") activateBrowseCursor();
-    else if (action === "collapse") collapseBrowseCursor();
-    else if (action === "expand") expandBrowseCursor();
-  },
-  onBrowseToggle: () => {
-    toggleBrowseMode();
   },
   onCommandE: (arg) => {
     const post = bySlug.get(arg) || byId.get(arg);
     if (post) openPost(post);
-    else flashStatus(`no piece "${arg}"`);
+    else flashStatus(`no entry "${arg}"`);
   },
   onCommandQ:    () => navigate("/"),
   onCommandHome: () => navigate("/"),

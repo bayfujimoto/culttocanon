@@ -1,180 +1,164 @@
 # Cult to Canon
 
-A text-primary, TUI-aesthetic archive of essays, fragments, notes, reviews, and fiction, organized around the contested process by which marginal works become legitimate cultural property — and the apocryphal counterparts that gesture produces.
+A separate space for a paragraph or two on things consumed: films, television, books,
+games. See `docs/what-the-site-is_261127.md`.
 
-See `docs/cult-to-canon-report_250515.md` for the conceptual brief and `docs/architecture_260517.md` for the as-built architecture.
+| Where | What it is |
+|---|---|
+| `/` | The public site. Browse, Read, Marginalia. |
+| `/admin` | The same window with a cursor in it. Behind a passkey. |
+| `src/content/posts/` | The entries. One folder each, text in `post.md`. |
 
-## Status
-
-Phases 0–4 complete. The public site renders at `/` with vim-style modes, a tree/flat Browse, URL routing, Marginalia paratext, build-time dithered body images with click-to-reveal color, and per-post version history. The admin at `/admin` provides Index / Manuscript / Dispatch panes for editing, image paste/drop, and atomic GitHub commits, gated behind a WebAuthn passkey at `/gate`.
-
-## Development
+## Run it
 
 ```sh
 npm install
-npm run dev          # vite dev server at http://localhost:8080
-npm run dev:netlify  # netlify dev at http://localhost:8888 (gate + functions)
+npm run dev          # http://localhost:8080  (public)  and  /admin.html  (admin)
+npm test             # the versioning rules and the footnote parser
 npm run build        # production build to dist/
-npm run preview      # preview the built output
-npm run dither <img> # run the image-dither pipeline against a single source
 ```
 
-Use `npm run dev` for everyday public/admin work; in vanilla Vite the passkey gate is bypassed and admin saves write directly to disk via the `github-write` middleware. Use `npm run dev:netlify` when you need the gate, the Netlify Functions, or `.netlify-blobs-dev/` (the local Blobs sandbox).
+In `npm run dev` the passkey gate is skipped and saving writes straight to the files
+in this folder. `npm run dev:netlify` (port 8888) runs the gate and the functions too.
 
-Open `http://localhost:8080/` for the public side and `http://localhost:8080/admin.html` for the admin.
+## Write
 
-## Deployment
+1. Open the admin. Press `n`.
+2. Type a title, press Enter, type.
+3. Pick a medium if there is one. Leave it as a draft or switch it to public.
+4. Save (`Ctrl/Cmd+S`, `:w`, or the button).
 
-The site builds with `npm run build` to `dist/` and deploys to Netlify. The `netlify.toml` wires the function directory, the `/admin` Edge gate, the passkey + commit-all redirects, and the SPA catch-all.
+That is all there is to decide. What is typed is also kept in the browser as it is
+typed, so a closed tab loses nothing; it reaches the repository when saved.
 
-### Environment variables
+| Key | Does |
+|---|---|
+| `b` `r` `m` | focus Browse / Read / Marginalia |
+| `j` `k` `Enter` | move in Browse, open |
+| `n` | new entry |
+| `i` | edit the open entry, in place |
+| `Esc` | done editing; close a diff |
+| `Ctrl/Cmd+S` or `:w` | save |
+| `:q` `:new` `:e <id or slug>` | close, new, open |
+| `:era <n>` | start a new era (see below) |
+| `?` | all keys |
 
-| Variable                   | Purpose                                                          |
-|----------------------------|------------------------------------------------------------------|
-| `SESSION_SECRET`           | HMAC key for signed session cookies (`openssl rand -base64 32`). |
-| `SESSION_SECRET_PREVIOUS`  | Optional — accepted during a one-shot secret rotation.           |
-| `ALLOW_REGISTRATION`       | Set to `true` only while registering a new passkey, then unset.  |
-| `GITHUB_TOKEN`             | Fine-grained PAT, Contents R/W on this repo only.                |
-| `GITHUB_OWNER`             | `bayfujimoto`.                                                   |
-| `GITHUB_REPO`              | `culttocanon`.                                                   |
-| `GITHUB_BRANCH`            | Optional, defaults to `main`.                                    |
+The public site uses the same keys minus the ones that write.
 
-The PAT is read only by `netlify/functions/commit-all.js`; it never leaves the server. The passkey gate is described in detail in `docs/admin-gate_260517.md`.
+## What an entry is
 
-## Layout
+```yaml
+---
+id: ENT-2026-007          # minted on first save, never changes
+version: 1.0.0            # moves by itself
+slug: the-title           # from the title on first save, never changes
+title: The Title
+created: 2026-11-27
+medium: film              # film | tv | book | game | other — optional
+visibility: public        # draft | public
+---
 
-```
-CultToCanon/
-├── index.html                public entry         (data-theme="public")
-├── admin.html                admin entry          (data-theme="admin")
-├── gate.html                 passkey gate         (data-theme="admin")
-├── netlify.toml              build + redirects + edge gate + function dir
-├── vite.config.js            three-entry Vite build; registers all plugins
-├── vite-plugin-thesis-version.js   binds topbar version to ESS-2026-000
-├── public/fonts/             Commit Mono woff2 files
-├── build/
-│   ├── dither.js                   Bayer 4×4 dither CLI (npm run dither)
-│   └── vite-plugin-image-dither.js build-time image derivative generator
-├── netlify/
-│   ├── edge-functions/
-│   │   └── admin-gate.js           hard block in front of /admin
-│   ├── functions/
-│   │   ├── commit-all.js           GitHub Git Data API multi-file commits
-│   │   ├── passkey-challenge.js
-│   │   ├── passkey-verify.js
-│   │   ├── passkey-register-options.js
-│   │   ├── passkey-register-verify.js
-│   │   └── logout.js
-│   └── lib/                        session/cookie/blobs helpers
-├── src/
-│   ├── content/
-│   │   ├── posts/<id-slug>/        each post is a folder
-│   │   │   ├── post.md
-│   │   │   └── images/             source images only (derivatives gitignored)
-│   │   └── history/<ID>.json       prior-version snapshots
-│   ├── styles/                     tokens.css, post-body.css, tree-view.css
-│   ├── lib/                        front-matter, post-loader, id, slug,
-│   │                               post-renderer, history, line-diff,
-│   │                               tree-view, vocabularies
-│   ├── markdown/                   image-attributes, image-renderer
-│   ├── runtime/                    ctc-image-reveal (canvas enhancer)
-│   ├── shell/                      shared three-pane TUI shell
-│   ├── gate/                       press-and-hold canvas + passkey ceremony
-│   ├── public/                     reader-facing site
-│   │   ├── main.js, styles.css
-│   │   ├── views/browse.js, marginalia.js
-│   │   └── lib/router.js, modes.js
-│   └── admin/                      in-browser editor
-│       ├── main.js, styles.css, state.js
-│       ├── views/index-view.js, manuscript.js, dispatch.js
-│       ├── forms/post-form.js, listbox.js
-│       ├── lib/router.js, modes.js, serializer.js, api.js,
-│       │   bump-picker.js, image-queue.js, version.js
-│       └── plugin/github-write.js  Vite dev middleware
-└── docs/
-    ├── cult-to-canon-report_250515.md    conceptual brief
-    ├── architecture_260517.md            as-built architecture overview
-    ├── admin-gate_260517.md              passkey + session design
-    ├── thesis-reading-list_260515.md     working bibliography
-    └── writing-practice_260515.md        on what to write and how
+The text.
 ```
 
-`dist/`, `node_modules/`, `.netlify-blobs-dev/`, and the image dither derivatives under `src/content/posts/*/images/` are all gitignored build artifacts.
+Optional, under "more" in the admin: `subjects`, `links`, `series`, `epigraph`, and
+`history: public`. Footnotes (`[^1]`), citations (`[@key]`) and images still work in
+the text; the editor has buttons for the first two and takes pasted or dropped images.
 
-## Schema
+To add a medium, add a word to `MEDIUM` in `src/lib/vocabularies.js`.
 
-Each post carries front-matter from a fixed vocabulary, defined in `src/lib/vocabularies.js` and validated at load time. Summary:
+## Versions
 
-| Field        | Vocabulary                                                             |
-|--------------|------------------------------------------------------------------------|
-| `id`         | `{ESS\|FRG\|NOT\|REV\|FIC}-YYYY-NNN`, stable across renames            |
-| `version`    | semver; first publish is `0.1.0`; every commit bumps                   |
-| `status`     | `draft` / `stable` / `dormant` / `abandoned`                           |
-| `kind`       | `essay` / `fragment` / `note` / `review` / `fiction`                   |
-| `register`   | `academic` / `belletristic` / `plainspoken` / `discursive` / `polemical` |
-| `confidence` | `log` / `unlikely` / `possible` / `likely` / `highly-likely` / `certain` |
-| `visibility` | `public` / `unlisted` / `private`                                      |
-| `subjects`   | open folksonomy, slug format                                           |
-| `links`      | array of post IDs (constellation model, bidirectional in Marginalia)   |
+**Entries.** Nobody is asked. The rules live in `src/admin/lib/save.js` and are
+tested in `test/save.test.js`:
 
-The `-000` slot of any kind is reserved for site-framing meta-posts. `ESS-2026-000` is the site thesis; its `version` field is bound to the topbar string via `vite-plugin-thesis-version.js`.
+| When | What happens |
+|---|---|
+| First save | `1.0.0` |
+| A draft is edited | nothing — drafts are not versioned |
+| A public entry's text changes, under a tenth of its words | patch: `1.0.0` → `1.0.1` |
+| …more than that | minor: `1.0.1` → `1.1.0` |
+| "next save is a major revision" is ticked (under "more") | major: `1.1.0` → `2.0.0` |
+| A second edit on the same day | folds into the day: no new version |
+| Only the medium, title or other details change | nothing |
 
-## Body images
+Each time a version moves, the previous text is added to
+`src/content/history/<id>.json`.
 
-Inline images use standard markdown syntax with Pandoc-style attributes:
+**History is private.** The history files are not built into the public site. The
+admin fetches one entry's history at a time through `/api/history`, behind the
+passkey, and shows the diffs in Read. To let readers see an entry's history, switch
+"to readers" to `shown` in that entry's Marginalia; only then is it included in the
+build. (The repository itself is public on GitHub, so the files can be read there
+either way.)
+
+**The site.** The number in the topbar is `era.count`.
+
+- `era` is set by hand, in `src/content/site.json` or with `:era <n>` in the admin.
+  It marks a change in what the site is.
+- `count` is the number of public entries written since the era began.
+
+Era 2 began on 2026-11-27, so the site read `v2.0` that day.
+
+## Deploy
+
+Netlify builds `npm run build` to `dist/` on every push to `main`. A save in the
+production admin is a commit to `main`, so it triggers a build.
+
+| Variable | Purpose |
+|---|---|
+| `SESSION_SECRET` | signs the passkey session cookie (`openssl rand -base64 32`) |
+| `SESSION_SECRET_PREVIOUS` | optional, accepted during a secret rotation |
+| `ALLOW_REGISTRATION` | `true` only while registering a new passkey |
+| `GITHUB_TOKEN` | fine-grained token, Contents read/write on this repo only |
+| `GITHUB_OWNER`, `GITHUB_REPO` | `bayfujimoto`, `culttocanon` |
+| `GITHUB_BRANCH` | optional, defaults to `main` |
+
+The passkey gate is described in `docs/admin-gate_260517.md`.
+
+## Where things are
+
+```
+index.html, admin.html, gate.html   the three pages
+src/
+  content/posts/<id>-<slug>/        post.md and images/
+  content/history/<id>.json         earlier versions (private)
+  content/site.json                 era and the day it began
+  lib/                              loader, ids, history cache, site version, renderer, diff
+  markdown/                         footnotes, citations, image syntax
+  shell/                            the three-pane window both sites share
+  public/                           the public site; its Browse and Marginalia are reused by the admin
+  admin/
+    main.js                         what is open, what is dirty, when to paint
+    views/write.js                  Read pane: the entry, or the entry as fields
+    views/marginalia.js             save, medium, draft/public, history, more
+    lib/save.js                     the one action, and every versioning rule
+    lib/local-draft.js              the in-browser safety copy
+    plugin/github-write.js          dev stand-ins for the two functions
+  gate/                             press-and-hold passkey page
+netlify/functions/                  commit-all, history, passkey endpoints
+build/                              image dithering; virtual:public-history
+docs/                               what the site is; the gate; archive/
+```
+
+## Images in the text
 
 ```markdown
-![alt text](images/figure-1.jpg)            <!-- default: dither + click-reveal -->
-![chart](images/chart.png){.no-dither}      <!-- plain <img>; for screenshots, diagrams -->
-![cover](images/cover.jpg){.no-reveal}      <!-- dither only; no color reveal -->
-![hero](images/hero.jpg){.full}             <!-- escape body column width -->
+![alt text](images/figure-1.jpg)            dithered, click to reveal colour
+![chart](images/chart.png){.no-dither}      plain image
+![cover](images/cover.jpg){.no-reveal}      dithered only
+![hero](images/hero.jpg){.full}             wider than the text column
 ```
 
-The Vite plugin at `build/vite-plugin-image-dither.js` walks `src/content/posts/*/images/` at build time and produces eight derivatives per source (1-bit Bayer dither, 4-tone gray, 8-color quant, optimized JPEG, each at 1× and 2×). Only the source is committed; all derivatives are gitignored. The runtime enhancer at `src/runtime/ctc-image-reveal.js` upgrades visible `<img class="ctc-dither">` into interactive canvases.
+Only the source image is committed; the dithered versions are made at build time.
 
-In the admin, pasting or dragging an image into the body textarea inserts a markdown reference at the caret and queues the binary for the next commit; the queue is bundled into the atomic Git Data API commit by `netlify/functions/commit-all.js` (or written to disk by the dev plugin).
+## Commits
 
-## Vim keybindings
-
-### Public
-
-| Mode    | Key                       | Action                              |
-|---------|---------------------------|-------------------------------------|
-| normal  | `b` / `r` / `m`           | focus Browse / Read / Marginalia    |
-| normal  | `j` / `k` / `↓` / `↑`     | navigate Browse rows                |
-| normal  | `h` / `l` / `←` / `→`     | collapse / expand tree branch       |
-| normal  | `Enter`                   | open piece under cursor             |
-| normal  | `t`                       | toggle tree / flat                  |
-| normal  | `?`                       | toggle help overlay                 |
-| normal  | `Esc`                     | close overlay / reset to Browse     |
-| normal  | `:`                       | enter command mode                  |
-| command | `:e <id-or-slug>`         | open piece                          |
-| command | `:q` / `:home`            | close current piece                 |
-
-### Admin
-
-| Mode    | Key                       | Action                              |
-|---------|---------------------------|-------------------------------------|
-| normal  | `i` / `m` / `d`           | focus Index / Manuscript / Dispatch |
-| normal  | `j` / `k` / `↓` / `↑`     | navigate Index                      |
-| normal  | `h` / `l` / `←` / `→`     | collapse / expand tree branch       |
-| normal  | `Enter`                   | open piece under cursor             |
-| normal  | `?` / `Esc`               | help overlay / reset focus          |
-| normal  | `:`                       | enter command mode                  |
-| command | `:update`                 | save + open the bump picker, then commit (replaces `:w`) |
-| command | `:q`                      | close form, back to dashboard       |
-| command | `:new`                    | new piece form                      |
-| command | `:e <id>`                 | open piece by id                    |
-| command | `:theme <name>`           | switch palette                      |
-
-`:update` is the gated commit verb: it saves the open form, then opens a bump picker that forces the author to classify the change as patch / minor / major before staging the commit. Every commit bumps the post's `version` — there is no commit-without-bump. The diff is the note.
-
-## Commit conventions
-
-Each commit in this repository is a record of a human–AI work session. The subject describes what was produced; the body describes the collaboration that produced it.
+Saves from the admin write their own message: `ENT-2026-007 v1.0.1 [patch]`.
+Commits that change the site itself follow this form:
 
 ```
-[short subject line describing what was produced or changed]
+[what was produced or changed]
 
 Directed by: [what the human asked for, decided, or specified]
 Produced by: AI (Claude)

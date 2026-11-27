@@ -1,10 +1,13 @@
-// ── Vite dev plugin: /api/commit-all (local) ─────────────────────────────────
-// During `vite dev` this plugin exposes a /api/commit-all middleware that
-// writes each staged file directly to disk. The admin's commit flow uses the
-// same endpoint in dev and in production; only the implementation differs.
+// ── Vite dev plugin: /api/commit-all and /api/history (local) ────────────────
+// During `vite dev` this plugin exposes two middlewares the admin uses:
 //
-// Production uses the Netlify Function at netlify/functions/commit-all.js,
-// which calls the GitHub API instead of touching the local filesystem.
+//   POST /api/commit-all        writes each file in the payload to disk
+//   GET  /api/history?id=<ID>   reads src/content/history/<ID>.json from disk
+//
+// The admin uses the same endpoints in dev and in production; only the
+// implementation differs. Production uses the Netlify Functions at
+// netlify/functions/commit-all.js and history.js, which call the GitHub API
+// instead of touching the local filesystem.
 //
 // Auth: the production function is gated by the passkey session cookie. This
 // dev middleware is intentionally left open — it only runs under local `vite
@@ -31,7 +34,7 @@
 // as a base64 string under `content` with `binary: true`. The middleware
 // decodes them to a Buffer before writing.
 
-import { mkdirSync, writeFileSync, rmSync } from "fs";
+import { mkdirSync, writeFileSync, rmSync, readFileSync, existsSync } from "fs";
 import { resolve, dirname } from "path";
 
 function readBody(req) {
@@ -45,10 +48,53 @@ function readBody(req) {
   });
 }
 
+// Paths the middleware has just written or removed. A save from the admin
+// already updates the admin's own state, so the dev server should not answer
+// it by reloading the page out from under the author (which would drop them
+// out of the editor). Changes made any other way — a hand edit in a text
+// editor — still hot-reload as usual.
+const recentWrites = new Map();   // absolute path → time
+const QUIET_MS = 3000;
+
+function markWritten(abs) {
+  recentWrites.set(abs, Date.now());
+}
+
+function wasJustWritten(file) {
+  const now = Date.now();
+  for (const [p, t] of recentWrites) {
+    if (now - t > QUIET_MS) { recentWrites.delete(p); continue; }
+    if (file === p || file.startsWith(p + "/")) return true;
+  }
+  return false;
+}
+
 export function githubWritePlugin() {
   return {
     name: "github-write",
+    handleHotUpdate({ file }) {
+      if (wasJustWritten(file)) return [];
+    },
     configureServer(server) {
+      server.middlewares.use("/api/history", (req, res) => {
+        res.setHeader("Content-Type", "application/json");
+        const id = new URL(req.url, "http://localhost").searchParams.get("id") || "";
+        if (!/^[A-Z]{3}-\d{4}-\d{3}$/.test(id)) {
+          res.writeHead(400);
+          res.end(JSON.stringify({ ok: false, error: "Bad or missing id" }));
+          return;
+        }
+        try {
+          const abs = resolve(process.cwd(), "src/content/history", `${id}.json`);
+          const history = existsSync(abs) ? JSON.parse(readFileSync(abs, "utf8")) : null;
+          res.writeHead(200);
+          res.end(JSON.stringify({ ok: true, history }));
+        } catch (e) {
+          res.writeHead(500);
+          res.end(JSON.stringify({ ok: false, error: e.message }));
+        }
+      });
+
       server.middlewares.use("/api/commit-all", async (req, res) => {
         res.setHeader("Content-Type", "application/json");
 
@@ -90,6 +136,7 @@ export function githubWritePlugin() {
               // Delete a file, or an entire post folder (isDir → images too).
               // `force` makes a missing path a no-op so deleting a post with
               // no history sidecar still succeeds.
+              markWritten(abs);
               rmSync(abs, { recursive: !!isDir, force: true });
               removed.push(filePath);
               continue;
@@ -98,6 +145,7 @@ export function githubWritePlugin() {
               throw new Error("Each file needs filePath and a string content");
             }
             mkdirSync(dirname(abs), { recursive: true });
+            markWritten(abs);
             if (binary) {
               // Base64-decoded bytes — used for image uploads from the
               // body editor; see src/admin/lib/image-queue.js.

@@ -1,228 +1,497 @@
-// ── Admin entry — Phase 3 ────────────────────────────────────────────────────
-// Brings together the shell, the state store, the router, the mode engine,
-// and the three pane views.
+// ── Admin entry ──────────────────────────────────────────────────────────────
+// The admin is the public site with a cursor in it: the same window, the same
+// three panes, the same look. What it adds is writing.
 //
-// Flow:
-//   Index click  ──►  navigate(#/edit/<id>)
-//                          │
-//                          ▼
-//                     router fires onRouteChange
-//                          │
-//                          ▼
-//                     renderEdit(post) in Manuscript
-//                          │
-//                          ▼
-//                     user edits, Save (or :update) stages a pending change
-//                          │
-//                          ▼
-//                     Dispatch shows it; commit button bundles → /api/commit-all
+//   Browse      every entry, drafts included, newest first. `n` starts one.
+//   Read        the open entry as a reader will see it; `i` turns the title
+//               and text into fields, in place.
+//   Marginalia  the save button, medium, draft/public, and everything optional
+//               folded under "more".
+//
+// There is one action: save. It writes the entry to the repository in a single
+// commit. Versions, history snapshots, ids and slugs are worked out by
+// lib/save.js — the author is never asked.
+//
+// Work in progress is mirrored to this browser's localStorage as it is typed
+// (lib/local-draft.js), so nothing is lost between saves.
 
 import "../styles/tokens.css";
 import "../shell/shell.css";
 import "../styles/post-body.css";
-import "../styles/tree-view.css";
+import "../public/styles.css";
 import "./styles.css";
 
-// ── Restore saved theme before the shell renders (no flash) ──────────────────
-// admin.html ships data-theme="admin"; override from localStorage here, before
-// renderShell paints. Default for a fresh session is RED. Scoped to the admin
-// entry only — public (src/public/main.js) and gate (src/gate/main.js) never
-// import this file, so [data-theme="public"] and the gate's green are untouched.
-(function restoreAdminTheme() {
-  const KEY = "ctc:admin:theme";
-  const MAP = { green:"admin", red:"admin-red", amber:"admin-amber",
-                ice:"admin-ice", mono:"admin-mono", slate:"admin-slate" };
-  document.documentElement.dataset.surface = "admin";   // powers styles.css scoping
-  let name = "red";                                      // fresh-session default
-  try { const s = localStorage.getItem(KEY); if (s && MAP[s]) name = s; } catch {}
-  document.documentElement.dataset.theme = MAP[name];
-})();
+import { renderShell, setMobileActivePane } from "../shell/render-shell.js";
+import { getAllPosts }      from "../lib/post-loader.js";
+import { renderDiff }       from "../lib/post-renderer.js";
+import { getHistoryById, hasHistory, wordCount } from "../lib/history.js";
+import { siteVersion, getSite } from "../lib/site-version.js";
+import { nextId }           from "../lib/id.js";
+import { slugify }          from "../lib/slug.js";
+import { extractParatext }  from "../markdown/paratext.js";
 
-import { renderShell }    from "../shell/render-shell.js";
-import { getAllPosts }    from "../lib/post-loader.js";
-import { setState, getState } from "./state.js";
+import {
+  renderBrowse,
+  setPosts       as setBrowsePosts,
+  setSelected    as setBrowseSelected,
+  moveCursor     as moveBrowseCursor,
+  activateCursor as activateBrowseCursor,
+} from "../public/views/browse.js";
+import { renderEmpty, renderView, renderEditor } from "./views/write.js";
+import { renderAdminMarginalia, paintSaveState } from "./views/marginalia.js";
 
-import { initRouter, navigate, currentRoute } from "./lib/router.js";
-import { initModes, getFocusedPane, flashStatus } from "./lib/modes.js";
+import { initRouter, navigate } from "./lib/router.js";
+import {
+  initModes, getFocusedPane, getMode, setFocusedPane,
+  flashStatus, flashNote,
+} from "./lib/modes.js";
+import {
+  blankDraft, draftFromPost, isDirty, uniqueSlug,
+  saveEntry, deleteEntry, setEra, ensureHistory,
+  dateFromISO, isoOf,
+} from "./lib/save.js";
+import { loadLocal, saveLocal, clearLocal, allLocal } from "./lib/local-draft.js";
+import { folderNameFor } from "./lib/serializer.js";
 
-// ── Keymap legend (single keystrokes only) + `?` help reference ──────────────
-// j/k/Enter only fire when Index is focused. Ex-commands (:update/:q/:new/:e) live
-// in the help overlay, not the inline legend.
-const ADMIN_KEYMAP_GROUPS = {
-  i: [["j/k", "navigate"], ["h/l", "collapse/expand"], ["Enter", "open"],
-      ["m", "Manuscript"], ["d", "Dispatch"], [":", "cmd"], ["?", "help"]],
-  m: [["Esc", "normal"], ["i", "Index"], ["d", "Dispatch"],
+document.documentElement.dataset.surface = "admin";
+
+// ── Keys ─────────────────────────────────────────────────────────────────────
+const KEYMAP_GROUPS = {
+  b: [["j/k", "navigate"], ["Enter", "open"], ["n", "new"],
+      ["r", "Read"], ["m", "Marginalia"], [":", "cmd"], ["?", "help"]],
+  r: [["i", "edit"], ["n", "new"], ["b", "Browse"], ["m", "Marginalia"],
       [":", "cmd"], ["?", "help"]],
-  d: [["i", "Index"], ["m", "Manuscript"], ["Esc", "reset"],
+  m: [["b", "Browse"], ["r", "Read"], ["n", "new"], ["Esc", "reset"],
       [":", "cmd"], ["?", "help"]],
+  insert: [["Esc", "done"], ["Ctrl/Cmd+S", "save"]],
 };
 
-const ADMIN_HELP = {
+const HELP = {
   title: "CULT_TO_CANON — admin keys",
   sections: [
     { heading: "Panes", rows: [
-      ["i", "focus Index"], ["m", "focus Manuscript"], ["d", "focus Dispatch"] ] },
-    { heading: "Index", rows: [
-      ["j / k", "move cursor"], ["h / l", "collapse / expand"],
-      ["Enter", "toggle group / open"] ] },
-    { heading: "Editing", rows: [
-      ["(focus a field)", "enter INSERT"], ["Esc", "leave field → NORMAL"] ] },
+      ["b", "focus Browse"], ["r", "focus Read"], ["m", "focus Marginalia"] ] },
+    { heading: "Browse", rows: [
+      ["j / k", "move cursor"], ["Enter", "open entry"] ] },
+    { heading: "Writing", rows: [
+      ["n", "new entry"], ["i", "edit the open entry"],
+      ["Esc", "done editing"], ["Ctrl/Cmd+S", "save"] ] },
     { heading: "Command (:)", rows: [
-      [":update", "save (pick bump) / commit"], [":q", "close post"], [":new", "new post"],
-      [":e <id|slug>", "open by id/slug"],
-      [":theme [name]", "switch theme (green/red/amber/ice/mono/slate)"] ] },
+      [":w", "save"], [":q", "close entry"], [":new", "new entry"],
+      [":e <id|slug>", "open by id or slug"],
+      [":era <n>", "start a new era (site version becomes n.0)"] ] },
     { heading: "General", rows: [
-      ["Esc", "focus Index / clear error"], ["?", "toggle this help"] ] },
+      ["Esc", "close diff / focus Browse"], ["?", "toggle this help"] ] },
   ],
 };
 
-import {
-  renderIndex,
-  setSelected    as setIndexSelected,
-  moveCursor     as moveIndexCursor,
-  activateCursor as activateIndexCursor,
-  collapseCursor as collapseIndexCursor,
-  expandCursor   as expandIndexCursor,
-} from "./views/index-view.js";
+// ── State ────────────────────────────────────────────────────────────────────
+let posts = getAllPosts();        // entries as they are in the repository
 
-import {
-  renderDashboard,
-  renderEdit,
-  renderNew,
-} from "./views/manuscript.js";
+// Entries written here but never saved — they exist only in this browser.
+let localNew = allLocal().filter(d => !posts.some(p => p.id === d.id));
 
-import { initDispatch, triggerCommit }       from "./views/dispatch.js";
-import { save as saveForm, isDirty }          from "./forms/post-form.js";
-
-// ── Theme registry — friendly name → data-theme id. All dark; colors only. ──
-// Source of truth for the `:theme` command. The early restore at the top of
-// this file keeps a duplicate of the name→id map so it can run before imports
-// resolve; keep the two in sync if themes are added.
-const ADMIN_THEMES = {
-  green: "admin",       red:  "admin-red",   amber: "admin-amber",
-  ice:   "admin-ice",   mono: "admin-mono",  slate: "admin-slate",
-};
-const THEME_NAMES       = Object.keys(ADMIN_THEMES);
-const THEME_STORAGE_KEY = "ctc:admin:theme";
-
-function applyTheme(name) {
-  document.documentElement.dataset.theme = ADMIN_THEMES[name];
-  try { localStorage.setItem(THEME_STORAGE_KEY, name); } catch {}
-}
+let draft    = null;      // working draft of the open entry
+let saved    = null;      // the open entry as saved (null = never saved)
+let view     = "empty";   // "empty" | "view" | "edit" | "diff"
+let busy     = false;
+let moreOpen = false;
+let versions = undefined; // undefined = loading; array once fetched
+let activeVersion = null; // key of the diff on screen
 
 // ── Shell ────────────────────────────────────────────────────────────────────
 renderShell(document.getElementById("app"), {
-  identity: { name: "CULT_TO_CANON", version: "v" + __THESIS_VERSION__ },
+  identity: { name: "CULT_TO_CANON", version: "v" + siteVersion(posts), tag: "admin" },
   panes: [
-    { key: "i", label: "Index" },
-    { key: "m", label: "Manuscript" },
-    { key: "d", label: "Dispatch" },
+    { key: "b", label: "Browse" },
+    { key: "r", label: "Read" },
+    { key: "m", label: "Marginalia" },
   ],
-  keymap: { groups: ADMIN_KEYMAP_GROUPS, getFocusedPane },
-  help:   ADMIN_HELP,
+  keymap: {
+    groups: KEYMAP_GROUPS,
+    getFocusedPane: () => (getMode() === "insert" ? "insert" : getFocusedPane()),
+  },
+  help: HELP,
 });
 
-// ── Pane bodies ──────────────────────────────────────────────────────────────
-const indexBody = document.querySelector("#pane-i .shell-pane-body");
-const manuBody  = document.querySelector("#pane-m .shell-pane-body");
-const dispBody  = document.querySelector("#pane-d .shell-pane-body");
+const browseBody = document.querySelector("#pane-b .shell-pane-body");
+const readBody   = document.querySelector("#pane-r .shell-pane-body");
+const margBody   = document.querySelector("#pane-m .shell-pane-body");
+const isMobile   = () => window.matchMedia("(max-width: 700px)").matches;
 
-// ── Load posts ──────────────────────────────────────────────────────────────
-// Post lookups go through `getState().allPosts` so a successful commit
-// refreshes them (see dispatch.js → upsertPost). The local `allPosts` is the
-// boot-time snapshot; it's safe for the Index render and the new-post id
-// minter but should not be used for per-post version reads.
-const allPosts = getAllPosts();
-setState({ allPosts });
-const findPost = (id) => getState().allPosts.find(p => p.id === id);
-
-// ── Dispatch (init once, lives across routes) ────────────────────────────────
-initDispatch(dispBody, {
-  onRowClick: (id) => navigate(`#/edit/${id}`),
-});
-
-// ── Index (also persistent across routes) ───────────────────────────────────
-renderIndex(indexBody, allPosts, {
-  onSelect: (post) => navigate(`#/edit/${post.id}`),
-});
-
-// ── Router — drives Manuscript content based on URL ─────────────────────────
-initRouter((route) => {
-  setState({
-    view:          route.view,
-    currentPostId: route.id || null,
+// ── Derived views of the state ───────────────────────────────────────────────
+// Browse rows: never-saved entries first (they are the newest), then every
+// saved entry. A saved entry with unsaved edits in this browser is marked.
+function browseRows() {
+  const open = draft && !saved ? [draft] : [];
+  const news = [...open, ...localNew.filter(d => d.id !== draft?.id)].map(d => ({
+    id: d.id, title: d.title, medium: d.medium, visibility: "draft",
+    created: dateFromISO(d.created), mark: "unsaved",
+  }));
+  const rest = posts.map(p => {
+    const local   = p.id === draft?.id ? draft : loadLocal(p.id);
+    const unsaved = local && isDirty(local, p);
+    return unsaved ? { ...p, title: local.title || p.title, mark: "unsaved" } : p;
   });
-
-  if (route.view === "edit") {
-    const post = findPost(route.id);
-    if (!post) {
-      manuBody.innerHTML = `<div class="dashboard"><p class="dashboard-empty">no piece with id <code>${escape(route.id)}</code></p></div>`;
-      return;
-    }
-    renderEdit(manuBody, post);
-    setIndexSelected(post.id);
-    return;
-  }
-  if (route.view === "new") {
-    renderNew(manuBody, allPosts);
-    setIndexSelected(null);
-    return;
-  }
-  // dashboard
-  renderDashboard(manuBody, allPosts);
-  setIndexSelected(null);
-});
-
-// ── Modes ────────────────────────────────────────────────────────────────────
-initModes({
-  onIndexNav: (action) => {
-    if (action === "down") moveIndexCursor("down");
-    else if (action === "up") moveIndexCursor("up");
-    else if (action === "open") activateIndexCursor();
-    else if (action === "collapse") collapseIndexCursor();
-    else if (action === "expand") expandIndexCursor();
-  },
-  onUpdate: () => {
-    // Two-step by design. If a form is open with unsaved edits, `:update`
-    // means "stage this post" — saveForm() opens the per-post version picker
-    // and stages on confirm. It does NOT commit. A second `:update` (form
-    // clean, or from the dashboard) commits all pending changes; the version
-    // decision already rides on each pending change, so no batch picker.
-    const view = getState().view;
-    if ((view === "edit" || view === "new") && isDirty()) {
-      saveForm();
-      return;
-    }
-    triggerCommit();
-  },
-  onQ: () => {
-    navigate("#/");
-  },
-  onNew: () => {
-    navigate("#/new");
-  },
-  onE: (arg) => {
-    const posts = getState().allPosts;
-    const post  = posts.find(p => p.id === arg) || posts.find(p => p.slug === arg);
-    if (post) navigate(`#/edit/${post.id}`);
-    else      flashStatus(`no piece "${arg}"`);
-  },
-  onTheme: (arg) => {
-    const list = THEME_NAMES.join(", ");
-    if (!arg) { flashStatus(`themes: ${list}`); return; }
-    const want = arg.toLowerCase();
-    if (!(want in ADMIN_THEMES)) {
-      flashStatus(`no theme "${arg}" — try: ${list}`);
-      return;
-    }
-    applyTheme(want);
-    flashStatus(`theme → ${want}`);
-  },
-});
-
-// ── Helpers ──────────────────────────────────────────────────────────────────
-function escape(s) {
-  return String(s ?? "").replace(/[&<>"']/g, c => (
-    { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]
-  ));
+  return [...news, ...rest];
 }
+
+// The working draft shaped like a loaded Post, for rendering.
+function previewPost() {
+  const body = (draft.body || "").trim();
+  const { footnotes, citations } = extractParatext(body);
+  return {
+    ...(saved || {}),
+    id:         draft.id,
+    title:      draft.title || "untitled",
+    slug:       saved?.slug || draft.slug || "",
+    medium:     draft.medium,
+    visibility: draft.visibility,
+    history:    draft.history,
+    subjects:   draft.subjects,
+    links:      draft.links,
+    series:     draft.series,
+    epigraph:   draft.epigraph,
+    created:    dateFromISO(draft.created),
+    revised:    saved?.revised ?? null,
+    version:    saved?.version || "1.0.0",
+    body,
+    length:     wordCount(body),
+    footnotes,
+    citations,
+    folder:     saved?.folder || "",
+  };
+}
+
+const dirty = () => !!draft && isDirty(draft, saved);
+
+// ── Painting ─────────────────────────────────────────────────────────────────
+function paintBrowse() {
+  setBrowsePosts(browseRows());
+  setBrowseSelected(draft?.id || null);
+}
+
+function paintRead() {
+  if (!draft)               { renderEmpty(readBody); return; }
+  if (view === "diff")      { paintDiff(); return; }
+  if (view === "edit") {
+    renderEditor(readBody, draft, {
+      onInput:   onEditorInput,
+      onDone:    doneEditing,
+      getFolder: imageFolder,
+      flash:     flashStatus,
+      focus:     draft.title ? "body" : "title",
+    });
+    return;
+  }
+  renderView(readBody, previewPost(), { onEdit: startEditing });
+}
+
+function paintMarginalia() {
+  if (!draft) { renderAdminMarginalia(margBody, null); return; }
+  renderAdminMarginalia(margBody, {
+    draft, saved, preview: previewPost(),
+    dirty: dirty(), busy, moreOpen, versions, activeVersion,
+    onChange:        onMarginaliaChange,
+    onSave:          save,
+    onDelete:        remove,
+    onToggleMore:    (keepOpen) => { moreOpen = keepOpen === true ? true : !moreOpen; paintMarginalia(); },
+    onVersionSelect: (key) => (key === activeVersion ? closeDiff() : showDiff(key)),
+  });
+}
+
+function paintCrumb() {
+  const el = document.getElementById("shell-topbar-breadcrumb");
+  if (el) el.textContent = draft ? draft.id : "";
+}
+
+function paintSiteVersion() {
+  const el = document.getElementById("shell-identity-version");
+  if (el) el.textContent = "v" + siteVersion(posts);
+}
+
+function paintAll() {
+  paintBrowse();
+  paintRead();
+  paintMarginalia();
+  paintCrumb();
+}
+
+// ── Opening and closing ──────────────────────────────────────────────────────
+function openEntry(id) {
+  if (draft?.id === id) return;             // already open — keep its state
+
+  const post  = posts.find(p => p.id === id) || null;
+  const local = loadLocal(id);
+  if (!post && !local) { closeEntry(); flashStatus(`no entry "${id}"`); return; }
+
+  saved = post;
+  if (post && local && !isDirty(local, post)) clearLocal(id);   // stale safety copy
+  draft = (local && (!post || isDirty(local, post))) ? { ...blankDraft(id), ...local, id } : draftFromPost(post);
+  view          = "view";
+  versions      = saved ? (hasHistory(id) ? getHistoryById(id).versions : undefined) : [];
+  activeVersion = null;
+  paintAll();
+
+  // History is private and fetched per entry, behind the passkey.
+  if (saved && versions === undefined) {
+    ensureHistory(id)
+      .then(h => { if (draft?.id === id) { versions = h.versions; paintMarginalia(); } })
+      .catch(e => {
+        if (draft?.id === id) { versions = []; paintMarginalia(); }
+        flashStatus(`history unavailable: ${e.message}`);
+      });
+  }
+}
+
+function closeEntry() {
+  draft = null; saved = null; view = "empty";
+  versions = undefined; activeVersion = null;
+  paintAll();
+}
+
+function newEntry() {
+  const year = new Date().getFullYear();
+  const id   = nextId(year, [...posts.map(p => p.id), ...localNew.map(d => d.id)]);
+  saved = null;
+  draft = blankDraft(id);
+  view  = "edit";
+  versions = []; activeVersion = null;
+  // Point the URL at the entry without re-triggering the router.
+  history.replaceState(null, "", `#/edit/${id}`);
+  paintAll();
+  if (isMobile()) setMobileActivePane("r");
+  else setFocusedPane("r");
+}
+
+// ── Editing ──────────────────────────────────────────────────────────────────
+function startEditing() {
+  if (!draft) return;
+  if (view === "edit") return;
+  view = "edit"; activeVersion = null;
+  paintRead();
+  paintMarginalia();
+  setFocusedPane("r");
+}
+
+function doneEditing() {
+  if (view !== "edit") return;
+  view = "view";
+  paintRead();
+  paintMarginalia();
+}
+
+// Keep the browser's safety copy in step with the working draft.
+function persistLocal() {
+  if (!draft) return;
+  if (dirty()) {
+    saveLocal(draft);
+    if (!saved && !localNew.some(d => d.id === draft.id)) localNew = [draft, ...localNew];
+    else localNew = localNew.map(d => (d.id === draft.id ? draft : d));
+  } else {
+    clearLocal(draft.id);
+    localNew = localNew.filter(d => d.id !== draft.id);
+  }
+}
+
+let repaintTimer = null;
+function onEditorInput(patch) {
+  Object.assign(draft, patch);
+  persistLocal();
+  // Marginalia (length, footnotes) and the Browse title follow the typing,
+  // a beat behind so every keystroke stays cheap.
+  clearTimeout(repaintTimer);
+  repaintTimer = setTimeout(() => { paintBrowse(); paintMarginalia(); }, 200);
+}
+
+function onMarginaliaChange(patch, rerender) {
+  Object.assign(draft, patch);
+  persistLocal();
+  if (rerender) {
+    paintMarginalia();
+    paintBrowse();
+    if (view === "view") paintRead();
+  } else {
+    paintSaveState(margBody, { dirty: dirty(), busy, saved });
+  }
+}
+
+// The folder a pasted image will be committed to. A new entry's folder needs
+// its slug, which comes from the title — so the slug is fixed the moment the
+// first image is added.
+function imageFolder() {
+  if (saved) return saved.folder || folderNameFor(saved);
+  if (!draft.slug) {
+    const slug = uniqueSlug(slugify(draft.title || ""), posts.map(p => p.slug));
+    if (!slug) return null;
+    draft.slug = slug;
+    persistLocal();
+  }
+  return folderNameFor({ id: draft.id, slug: draft.slug });
+}
+
+// ── Save, delete ─────────────────────────────────────────────────────────────
+async function save() {
+  if (!draft || busy) return;
+  if (saved && !dirty()) { flashNote("nothing to save"); return; }
+
+  busy = true;
+  paintSaveState(margBody, { dirty: true, busy, saved });
+  const id  = draft.id;
+  const res = await saveEntry(draft, saved, { takenSlugs: posts.map(p => p.slug) });
+  busy = false;
+
+  if (!res.ok) {
+    flashStatus(res.error);
+    if (draft?.id === id) paintMarginalia();
+    return;
+  }
+
+  posts = [res.post, ...posts.filter(p => p.id !== id)]
+    .sort((a, b) => +b.created - +a.created);
+  clearLocal(id);
+  localNew = localNew.filter(d => d.id !== id);
+  paintSiteVersion();
+
+  const where = res.mode === "local" ? "saved locally" : "saved";
+  flashNote(res.versionMoved
+    ? `${where} · v${res.post.version} [${res.label}]`
+    : `${where} · ${res.label}`);
+
+  if (draft?.id !== id) { paintBrowse(); return; }   // moved on while saving
+
+  // Keep whatever was typed while the save was in flight.
+  const typedSince = draft;
+  saved = res.post;
+  draft = { ...draftFromPost(saved), title: typedSince.title, body: typedSince.body };
+  if (!dirty()) draft = draftFromPost(saved);
+  versions = getHistoryById(id).versions;
+  paintBrowse();
+  paintMarginalia();
+  paintCrumb();
+  if (view === "view") paintRead();
+}
+
+async function remove() {
+  if (!draft || busy) return;
+  const id = draft.id;
+
+  if (!saved) {                       // never saved: nothing to commit
+    clearLocal(id);
+    localNew = localNew.filter(d => d.id !== id);
+    draft = null;
+    navigate("#/");
+    return;
+  }
+
+  busy = true;
+  paintSaveState(margBody, { dirty: dirty(), busy, saved });
+  const res = await deleteEntry(saved);
+  busy = false;
+  if (!res.ok) { flashStatus(res.error); paintMarginalia(); return; }
+
+  posts = posts.filter(p => p.id !== id);
+  clearLocal(id);
+  draft = null;
+  paintSiteVersion();
+  flashNote(`deleted ${id}`);
+  navigate("#/");
+}
+
+// ── Version diffs (admin only unless an entry's history is shown) ────────────
+function showDiff(key) {
+  if (!saved || !versions) return;
+  activeVersion = key;
+  view = "diff";
+  paintRead();
+  paintMarginalia();
+}
+
+function closeDiff() {
+  if (view !== "diff") return;
+  view = "view"; activeVersion = null;
+  paintRead();
+  paintMarginalia();
+}
+
+// A diff shows the changes that PRODUCED the named version: the snapshot
+// before it against it. `current` is the newest snapshot against the saved
+// text.
+function paintDiff() {
+  const hist = versions || [];
+  const go   = (k) => () => showDiff(k);
+
+  if (activeVersion === "current") {
+    const newest = hist.length ? hist[hist.length - 1] : null;
+    renderDiff(readBody, {
+      post: saved,
+      oldBody: newest ? (newest.body || "") : "",
+      newBody: saved.body || "",
+      banner: { id: saved.id, version: saved.version, category: "current", date: isoOf(saved.revised) },
+      onPrev:  newest ? go(newest.version) : null,
+      onNext:  null,
+      onClose: closeDiff,
+    });
+    return;
+  }
+
+  const idx = hist.findIndex(e => e.version === activeVersion);
+  if (idx === -1) { closeDiff(); return; }
+  const entry = hist[idx];
+  renderDiff(readBody, {
+    post: saved,
+    oldBody: idx > 0 ? hist[idx - 1].body : "",
+    newBody: entry.body || "",
+    banner: { id: saved.id, version: entry.version, category: entry.category, date: entry.revised },
+    onPrev:  idx > 0 ? go(hist[idx - 1].version) : null,
+    onNext:  idx + 1 < hist.length ? go(hist[idx + 1].version) : go("current"),
+    onClose: closeDiff,
+  });
+}
+
+// ── Era ──────────────────────────────────────────────────────────────────────
+async function era(arg) {
+  const site = getSite();
+  if (!arg) { flashNote(`era ${site.era}, since ${site.since}`); return; }
+  const n = Number(arg);
+  if (!Number.isInteger(n) || n < 1) { flashStatus("usage: :era <whole number>"); return; }
+  const res = await setEra(n);
+  if (res.ok) flashNote(`era ${n} begins today — shows once the site rebuilds`);
+  else        flashStatus(res.error);
+}
+
+// ── Boot ─────────────────────────────────────────────────────────────────────
+renderBrowse(browseBody, browseRows(), {
+  showDrafts: true,
+  onNew:      () => navigate("#/new"),
+  onSelect:   (row) => {
+    navigate(`#/edit/${row.id}`);
+    if (isMobile()) setMobileActivePane("r");
+  },
+});
+
+initRouter((route) => {
+  if (route.view === "edit") openEntry(route.id);
+  else if (route.view === "new") newEntry();
+  else closeEntry();
+});
+
+initModes({
+  onBrowseNav: (action) => {
+    if (action === "down") moveBrowseCursor("down");
+    else if (action === "up") moveBrowseCursor("up");
+    else if (action === "open") activateBrowseCursor();
+  },
+  onNew:  () => navigate("#/new"),
+  onEdit: startEditing,
+  onSave: save,
+  onQ:    () => navigate("#/"),
+  onE:    (arg) => {
+    const post = posts.find(p => p.id === arg) || posts.find(p => p.slug === arg);
+    if (post) navigate(`#/edit/${post.id}`);
+    else      flashStatus(`no entry "${arg}"`);
+  },
+  onEra:  era,
+  onEscapeInsert: (el) => { if (el.closest("#pane-r")) doneEditing(); },
+  onReset: closeDiff,
+});

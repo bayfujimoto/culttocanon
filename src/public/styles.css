@@ -6,10 +6,8 @@
 
 /* ── Browse pane layout ──────────────────────────────────────────────────── */
 
-/* Mirror the reference Explorer: drop the pane body's default padding so the
-   tree highlight spans edge-to-edge. The toolbar re-adds horizontal inset;
-   the tree's own `padding: 12px 0 10px` supplies the rest. Flat mode restores
-   its original inset on the list/empty state so it stays unchanged. */
+/* Drop the pane body's default padding; the toolbar and the list re-add their
+   own horizontal inset. */
 .shell-pane[data-pane="b"] .shell-pane-body {
   padding: 0;
   display: flex;
@@ -65,7 +63,7 @@
   letter-spacing: 0.04em;
 }
 
-/* ── Browse flat list (tree mode uses the shared .tree-* component) ───────── */
+/* ── Browse list ─────────────────────────────────────────────────────────── */
 
 .browse-list {
   list-style: none;
@@ -75,15 +73,13 @@
   font-size: var(--text-sm);
 }
 
-/* Flat mode keeps its original pane inset so it looks unchanged; tree mode
-   stays edge-to-edge like the reference Explorer. */
 .browse-list--flat {
   padding: 0 16px 14px;
 }
 
 .browse-row {
   display: grid;
-  grid-template-columns: 36px 1fr auto;
+  grid-template-columns: 5ch 1fr auto;
   gap: 10px;
   align-items: baseline;
   padding: 6px 8px;
@@ -116,9 +112,9 @@
 
 .browse-kind {
   font-size: var(--text-xs);
-  letter-spacing: 0.06em;
-  color: var(--identity-accent);
-  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--fg-muted);
+  text-transform: lowercase;
   font-feature-settings: "tnum";
 }
 
@@ -215,19 +211,6 @@
   margin: 0;
   word-break: break-word;
 }
-
-.marginalia-status {
-  text-transform: uppercase;
-  letter-spacing: 0.08em;
-  padding: 0 4px;
-  border: 1px solid currentColor;
-  border-radius: 1px;
-  font-size: 10px;
-}
-
-.marginalia-status--draft     { color: var(--accent-yellow); }
-.marginalia-status--evergreen { color: var(--accent-green); }
-.marginalia-status--abandoned { color: var(--fg-dim); }
 
 .marginalia-tag {
   display: inline-block;

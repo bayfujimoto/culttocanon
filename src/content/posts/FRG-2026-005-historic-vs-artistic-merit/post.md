@@ -5,16 +5,12 @@ slug: historic-vs-artistic-merit
 title: Historic vs. Artistic Merit
 created: 2026-05-17
 revised: 2026-11-27
-status: stable
-kind: essay
-register: academic
-confidence: likely
 subjects:
   - film
   - music
   - games
   - internet
-visibility: private
+visibility: draft
 epigraph: On the two machineries of consecration, and why the canon was never one thing
 ---
 

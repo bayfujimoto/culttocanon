@@ -1,12 +1,12 @@
 import { defineConfig } from "vite";
 import { githubWritePlugin } from "./src/admin/plugin/github-write.js";
-import { thesisVersionPlugin } from "./vite-plugin-thesis-version.js";
+import { publicHistoryPlugin } from "./build/vite-plugin-public-history.js";
 import { imageDitherPlugin } from "./build/vite-plugin-image-dither.js";
 import { backgroundPixelatePlugin } from "./build/vite-plugin-background-pixelate.js";
 
 // Three entry points share a single Vite build:
 //   /          → index.html       (public site, [data-theme="public"])
-//   /admin     → admin.html       (TUI admin,   [data-theme="admin"])
+//   /admin     → admin.html       (admin; same theme, data-surface="admin")
 //   /gate      → gate.html        (passkey gate, [data-theme="admin"])
 //
 // The Netlify redirects in netlify.toml route /admin/* to admin.html, /gate to
@@ -14,9 +14,12 @@ import { backgroundPixelatePlugin } from "./build/vite-plugin-background-pixelat
 // An Edge Function (netlify/edge-functions/admin-gate.js) hard-blocks /admin
 // behind a passkey session cookie, redirecting to /gate when absent.
 //
-// The github-write plugin adds a /api/commit-all middleware in development
-// that writes staged files directly to disk. In production the same path is
-// handled by the Netlify Function at netlify/functions/commit-all.js.
+// The github-write plugin adds /api/commit-all and /api/history middlewares in
+// development that read and write the working tree directly. In production the
+// same paths are handled by the Netlify Functions under netlify/functions/.
+//
+// The public-history plugin provides `virtual:public-history`: the version
+// histories of entries explicitly marked `history: public`, and no others.
 //
 // The image-dither plugin walks src/content/posts/*/images/ at build time,
 // runs sharp over each source to produce the bit-depth layer PNGs and an
@@ -29,7 +32,7 @@ export default defineConfig({
   publicDir: "public",
   plugins: [
     githubWritePlugin(),
-    thesisVersionPlugin(),
+    publicHistoryPlugin(),
     imageDitherPlugin(),
     backgroundPixelatePlugin(),
   ],

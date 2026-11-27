@@ -1,20 +1,16 @@
 // ── Image upload queue (admin) ─────────────────────────────────────────────
-// Holds image blobs pasted or dragged into the body editor until the author
-// commits. On commit the queue is flattened into binary file entries that
-// ride the same /api/commit-all payload as the post.md change (see
-// dispatch.js).
+// Holds image blobs pasted or dragged into the editor until the entry is
+// saved. On save, the entry's queued images become binary file entries that
+// ride the same /api/commit-all payload as its post.md (see save.js).
 //
-// Session-scoped: a module-level Map. No persistence across page reloads
-// in v1 — the author commits before navigating away or loses the queue.
-// Phase 4 may add IndexedDB persistence if reload-loss becomes a real
-// problem.
+// Session-scoped: a module-level Map. Unlike the text, queued images are not
+// kept across a page reload — save before leaving.
 //
 // API:
 //   addImageToQueue(blob, postFolder, { fromFilename }?)  -> { name, filePath, markdownRef } | { error }
-//   getQueueAsFiles()                                     -> [{ filePath, content, binary: true }]
-//   getQueueForPost(postFolder)                           -> queue entries for that post
-//   clearQueue()                                          -> empty (after successful commit)
-//   queueSize()                                           -> number of pending images
+//   getQueueAsFiles(postFolder)                           -> [{ filePath, content, binary: true }]
+//   clearQueue(postFolder)                                -> drop that entry's images (after a save)
+//   queueSize(postFolder)                                 -> number of pending images
 
 const queue = new Map(); // key: filePath, value: { blob, base64, postFolder, name, mime, size }
 
@@ -142,30 +138,24 @@ export async function addImageToQueue(blob, postFolder, opts = {}) {
 }
 
 /**
- * Flatten the queue into commit-payload file entries. Each entry is marked
+ * Commit-payload file entries for one post folder. Each entry is marked
  * `binary: true` so the dev middleware base64-decodes before writing and
  * the Netlify function passes `encoding: "base64"` to GitHub.
  */
-export function getQueueAsFiles() {
-  return Array.from(queue.entries()).map(([filePath, entry]) => ({
-    filePath,
-    content: entry.base64,
-    binary:  true,
-  }));
+export function getQueueAsFiles(postFolder) {
+  return Array.from(queue.entries())
+    .filter(([, entry]) => entry.postFolder === postFolder)
+    .map(([filePath, entry]) => ({ filePath, content: entry.base64, binary: true }));
 }
 
-/**
- * Return queue entries scoped to one post folder. Useful for the dispatch
- * pane's pending-images indicator (Phase 4 polish — not used in v1).
- */
-export function getQueueForPost(postFolder) {
-  return Array.from(queue.values()).filter(e => e.postFolder === postFolder);
+/** Drop one post folder's entries (after they have been committed). */
+export function clearQueue(postFolder) {
+  for (const [filePath, entry] of queue.entries()) {
+    if (entry.postFolder === postFolder) queue.delete(filePath);
+  }
 }
 
-export function clearQueue() {
-  queue.clear();
-}
-
-export function queueSize() {
-  return queue.size;
+/** How many images are waiting for this post folder. */
+export function queueSize(postFolder) {
+  return Array.from(queue.values()).filter(e => e.postFolder === postFolder).length;
 }

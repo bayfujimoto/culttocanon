@@ -1,23 +1,17 @@
-// ── Post ID generation and parsing ───────────────────────────────────────────
-// Cult to Canon post IDs follow the form:   <SHORT>-YYYY-NNN
-//   <SHORT>  — the post's kind as a 3-letter code, upper-cased
-//              (ESS, FRG, NOT, REV, FIC). See KIND_SHORT in vocabularies.js.
-//   YYYY     — four-digit year the ID was minted (not when the piece will
-//              be published; once minted, the year stays)
+// ── Entry ID generation and parsing ──────────────────────────────────────────
+// IDs follow the form:   <PREFIX>-YYYY-NNN
+//   <PREFIX> — ENT for every new entry. Entries from the first version of the
+//              site keep the prefix they were minted with (ESS, FRG, …).
+//   YYYY     — four-digit year the ID was minted
 //   NNN      — zero-padded sequence number within that year, starting at 001
 //
-// Example: ESS-2026-001, FRG-2026-042, NOT-2027-001.
-//
-// The sequence is per-year and GLOBAL across kinds (the prefix does not scope
-// it), so the namespace can be reused as time passes without numeric
-// inflation. The prefix is decided from the post's kind at first save (see
-// post-form.js); once a post exists its ID is frozen.
+// The sequence is per-year and shared across all prefixes, so an old FRG-2026-006
+// and a new ENT-2026-007 sit on one numbering line. Once an entry exists its ID
+// is frozen.
 
-import { KIND_SHORT } from "./vocabularies.js";
+import { ID_PREFIX, LEGACY_ID_PREFIXES } from "./vocabularies.js";
 
-// Regex is built from the actual short codes so it can never drift from the
-// map. Group 1 = prefix, 2 = year, 3 = sequence.
-const PREFIXES = Object.values(KIND_SHORT).map(s => s.toUpperCase());
+const PREFIXES = [ID_PREFIX, ...LEGACY_ID_PREFIXES];
 const ID_RE = new RegExp(`^(${PREFIXES.join("|")})-(\\d{4})-(\\d{3})$`);
 
 export function isPostId(s) {
@@ -30,30 +24,20 @@ export function parseId(s) {
   return { prefix: m[1], year: Number(m[2]), n: Number(m[3]) };
 }
 
-/** Upper-cased 3-letter prefix for a kind; "" for an unknown kind. */
-export function kindToPrefix(kind) {
-  return (KIND_SHORT[kind] || "").toUpperCase();
-}
-
-export function formatId(kind, year, n) {
-  return `${kindToPrefix(kind)}-${String(year).padStart(4, "0")}-${String(n).padStart(3, "0")}`;
+export function formatId(year, n) {
+  return `${ID_PREFIX}-${String(year).padStart(4, "0")}-${String(n).padStart(3, "0")}`;
 }
 
 /**
- * Given the post's kind, the current year, and a list of existing IDs, return
- * the next ID for that year. Used by the Phase-3 admin's `:new` command.
- *
- * The sequence is global per year: the gap-fill scans every ID of `year`
- * regardless of prefix, so kinds share one numbering line.
+ * Given the current year and a list of existing IDs, return the next ID for
+ * that year: one past the highest sequence number in use, so a deleted entry's
+ * number is never handed out again.
  */
-export function nextId(kind, year, existingIds) {
-  const used = new Set(
-    existingIds
-      .map(parseId)
-      .filter(p => p && p.year === year)
-      .map(p => p.n)
-  );
-  let n = 1;
-  while (used.has(n)) n++;
-  return formatId(kind, year, n);
+export function nextId(year, existingIds) {
+  const used = existingIds
+    .map(parseId)
+    .filter(p => p && p.year === year)
+    .map(p => p.n);
+  const n = used.length ? Math.max(...used) + 1 : 1;
+  return formatId(year, n);
 }

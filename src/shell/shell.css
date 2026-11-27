@@ -88,6 +88,13 @@ body {
   letter-spacing: 0.08em;
 }
 
+/* Optional word after the version (the admin sets it to "admin"). Text plus
+   one accent colour, so it reads the same on a light or a dark window. */
+.shell-identity-tag {
+  color: var(--accent-orange);
+  margin-left: 0.5em;
+}
+
 .shell-identity-cursor {
   display: inline-block;
   width: 7px;

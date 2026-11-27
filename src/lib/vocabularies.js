@@ -1,68 +1,33 @@
 // ── Field vocabularies — single source of truth ──────────────────────────────
-// Every enumerated field in the post schema is defined here. The admin form
-// (Phase 3) reads these to build select inputs; the validator (post-loader.js)
-// reads them to check that authored values are in-bounds; Marginalia reads
-// them to display human-friendly labels.
+// An entry carries very little: a medium and whether it is public. The admin
+// reads these to build its controls; the loader reads them to validate.
 //
-// To add or remove a value: edit the array. Renames require a content sweep.
-//
-// These match the build-plan §5 schema. Minimal-start sets for `status` and
-// `kind`; full sets for `register` and `confidence`.
+// To add a medium: add it to the array. Nothing else needs to change.
 
-export const STATUS = [
-  "draft",
-  "stable",
-  "dormant",
-  "abandoned",
+// What the entry is about. Optional — an entry may have none.
+export const MEDIUM = [
+  "film",
+  "tv",
+  "book",
+  "game",
+  "other",
 ];
 
-export const KIND = [
-  "essay",
-  "fragment",
-  "note",
-  "review",
-  "fiction",
-];
-
-// 3-letter code per kind. Used by the index/browse "kind" column AND as the
-// post-ID prefix (see src/lib/id.js). One source of truth so they never drift.
-export const KIND_SHORT = {
-  essay:    "ess",
-  fragment: "frg",
-  note:     "not",
-  review:   "rev",
-  fiction:  "fic",
-};
-
-export const REGISTER = [
-  "academic",
-  "belletristic",
-  "plainspoken",
-  "discursive",
-  "polemical",
-];
-
-// Gwern Branwen's vocabulary, full set. Hyphenated where multi-word.
-export const CONFIDENCE = [
-  "log",
-  "unlikely",
-  "possible",
-  "likely",
-  "highly-likely",
-  "certain",
-];
-
+// `draft` entries are saved to the repository but never shown on the public
+// site. Older files may say `private` or `unlisted`; the loader reads both as
+// `draft`.
 export const VISIBILITY = [
+  "draft",
   "public",
-  "unlisted",
-  "private",
 ];
+
+// ID prefix for new entries. Older entries keep the prefixes they were minted
+// with (ESS, FRG, NOT, REV, FIC); ids never change once they exist.
+export const ID_PREFIX = "ENT";
+export const LEGACY_ID_PREFIXES = ["ESS", "FRG", "NOT", "REV", "FIC"];
 
 // Convenience map for validators: every enum field by name.
 export const ENUMS = {
-  status:     STATUS,
-  kind:       KIND,
-  register:   REGISTER,
-  confidence: CONFIDENCE,
+  medium:     MEDIUM,
   visibility: VISIBILITY,
 };

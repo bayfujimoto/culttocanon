@@ -12,33 +12,31 @@
 //
 // The Post object shape (after validation):
 //   {
-//     id:         "ESS-2026-001",
-//     version:    "0.3.1",       // semver; first publish is "0.1.0"
-//     slug:       "on-the-backrooms-as-canon",
-//     title:      "On the Backrooms as Canon",
+//     id:         "ENT-2026-007",
+//     version:    "1.0.0",       // semver; moves by itself (see admin/lib/save.js)
+//     slug:       "the-title-as-a-slug",
+//     title:      "The Title",
 //     created:    Date,
-//     revised:    Date | null,
-//     status:     "draft" | "stable" | "dormant" | "abandoned",
-//     kind:       "essay" | "fragment" | "note" | "review" | "fiction",
-//     register:   one of REGISTER,
-//     confidence: one of CONFIDENCE | null,
+//     revised:    Date | null,   // last change to a public entry's text
+//     published:  Date | null,   // first day it was public (internal; not shown)
+//     medium:     one of MEDIUM | null,
+//     visibility: "draft" | "public",
+//     history:    "public" | null,   // whether version history is shown to readers
 //     subjects:   string[],
 //     links:      string[]       // post IDs
-//     visibility: "public" | "unlisted" | "private",
 //     series:     string | null,
 //     epigraph:   string | null,
 //     length:     number,        // word count of body (auto-computed)
 //     body:       string,        // markdown body
 //     footnotes:  Array,         // { label, num, text } — ordered by first ref
 //     citations:  Array,         // { key, num, author, title, year, url, locator }
-//     folder:     "ESS-2026-001-on-the-backrooms-as-canon",  // post directory name
-//     _file:      "/src/content/posts/ESS-2026-001-…/post.md",
+//     folder:     "ENT-2026-007-the-title-as-a-slug",  // post directory name
+//     _file:      "/src/content/posts/ENT-2026-007-…/post.md",
 //   }
 //
 // `footnotes` and `citations` are the post's paratext apparatus, parsed from
-// the body by extractParatext (see src/markdown/paratext.js). They are the
-// single source of truth for marker numbering, shared by the render extensions
-// and the Marginalia view. Empty arrays when the post has no apparatus.
+// the body by extractParatext (see src/markdown/paratext.js). Empty arrays when
+// the post has none.
 
 import { parseFrontMatter } from "./front-matter.js";
 import { ENUMS } from "./vocabularies.js";
@@ -54,7 +52,7 @@ const RAW_POSTS = import.meta.glob("/src/content/posts/*/post.md", {
   import: "default",
 });
 
-const REQUIRED = ["id", "slug", "title", "created", "status", "kind", "register", "visibility"];
+const REQUIRED = ["id", "slug", "title", "created", "visibility"];
 
 const ALL_POSTS = Object.entries(RAW_POSTS)
   .map(([file, raw]) => parseOne(file, raw))
@@ -68,8 +66,7 @@ export function getAllPosts() {
 }
 
 /**
- * Return posts visible to the public (visibility `public`). Used by Browse
- * on the public site.
+ * Return posts visible to the public (visibility `public`), newest first.
  */
 export function getPublicPosts() {
   return getAllPosts().filter((p) => p.visibility === "public");
@@ -98,9 +95,15 @@ function parseOne(file, raw) {
     }
   }
 
-  // ID must match <KIND>-YYYY-NNN (kind short-code prefix; see lib/id.js)
+  // ID must match <PREFIX>-YYYY-NNN (see lib/id.js)
   if (data.id && !isPostId(data.id)) {
-    warn(file, `id \`${data.id}\` does not match <KIND>-YYYY-NNN`);
+    warn(file, `id \`${data.id}\` does not match <PREFIX>-YYYY-NNN`);
+  }
+
+  // Files from the first version of the site say `private` or `unlisted`;
+  // both mean "not shown", which is now called `draft`.
+  if (data.visibility === "private" || data.visibility === "unlisted") {
+    data.visibility = "draft";
   }
 
   // Enum checks
@@ -117,6 +120,7 @@ function parseOne(file, raw) {
   const created = coerceDate(data.created);
   const revised = data.revised ? coerceDate(data.revised) : null;
   if (data.created && !created) warn(file, `created \`${data.created}\` not a parseable date`);
+  const published = data.published ? coerceDate(data.published) : null;
   if (data.revised && !revised) warn(file, `revised \`${data.revised}\` not a parseable date`);
 
   // Subject / link arrays default to []
@@ -136,18 +140,17 @@ function parseOne(file, raw) {
 
   return {
     id:         data.id,
-    version:    typeof data.version === "string" ? data.version : "0.1.0",
+    version:    typeof data.version === "string" ? data.version : "1.0.0",
     slug:       data.slug,
     title:      data.title,
     created,
     revised,
-    status:     data.status,
-    kind:       data.kind,
-    register:   data.register,
-    confidence: data.confidence ?? null,
+    published,
+    medium:     data.medium ?? null,
+    visibility: data.visibility,
+    history:    data.history === "public" ? "public" : null,
     subjects,
     links,
-    visibility: data.visibility,
     series:     data.series   ?? null,
     epigraph:   data.epigraph ?? null,
     length:     wordCount(body),

@@ -1,5 +1,10 @@
 // ── Semver utilities ─────────────────────────────────────────────────────────
-// Pure functions for the versioning system:
+// Pure functions for the versioning system. Entry versions move by themselves
+// (see save.js); nothing here asks the author anything.
+//
+//   autoBump(oldBody, newBody)
+//     Decide how big an edit was: "patch" when under a tenth of the words
+//     changed, "minor" otherwise. "major" is never chosen automatically.
 //
 //   bumpVersion(current, category)
 //     Given a semver string and a category in
@@ -8,12 +13,36 @@
 //   bumpCategoryBetween(prev, next)
 //     Given two adjacent semver strings, derive the category that produced
 //     the bump. Returns "major" | "minor" | "patch". Throws if `next` is
-//     not strictly higher than `prev`. Used by the dispatch flow to label
-//     prior-version history entries under the Model A semantic.
+//     not strictly higher than `prev`. Used by the save flow to label
+//     prior-version history entries.
 //
 // The category "initial" is never produced by these helpers — it is reserved
-// for the very first history entry of a post (the v0.1.0 publish), set
-// explicitly by the dispatch flow when history is otherwise empty.
+// for the very first history entry of an entry, set explicitly by the save
+// flow when history is otherwise empty.
+
+import { diffWords } from "../../lib/line-diff.js";
+
+// Below this share of changed words an edit is a patch; at or above, a minor.
+export const PATCH_THRESHOLD = 0.1;
+
+/**
+ * @param {string} oldBody
+ * @param {string} newBody
+ * @returns {"patch"|"minor"}
+ */
+export function autoBump(oldBody, newBody) {
+  const ops = diffWords(oldBody, newBody).filter(o => o.text.trim() !== "");
+  let dels = 0, adds = 0, kept = 0;
+  for (const o of ops) {
+    if (o.type === "del") dels++;
+    else if (o.type === "add") adds++;
+    else kept++;
+  }
+  // A replaced word is one del + one add; count it once.
+  const changed = Math.max(dels, adds);
+  const size    = Math.max(kept + dels, kept + adds, 1);
+  return changed / size < PATCH_THRESHOLD ? "patch" : "minor";
+}
 
 const SEMVER_RE = /^(\d+)\.(\d+)\.(\d+)$/;
 

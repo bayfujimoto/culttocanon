@@ -1,16 +1,17 @@
 // ── Admin mode engine ────────────────────────────────────────────────────────
-// Vim-style modal navigation for the admin TUI. Modes:
+// Vim-style modal navigation for the admin. Same panes and keys as the public
+// site (b / r / m), plus the few that write:
 //
-//   normal   — letter keys fire actions. i/m/d switch focused pane.
-//              j/k navigate the Index list. Enter opens.
-//              `:` enters command mode. `?` toggles help (deferred).
+//   normal   — b/r/m switch focused pane. j/k navigate Browse, Enter opens.
+//              `n` new entry. `i` edit the open entry. `:` command. `?` help.
 //   insert   — an editable field has focus; keys flow to it. Esc → normal.
-//   command  — the statusbar's state row is replaced with an input. The user
-//              types `:update`, `:q`, `:new`, `:e <id>`, etc.
+//   command  — the statusbar's state row becomes an input: `:w`, `:q`, `:new`,
+//              `:e <id>`, `:era <n>`.
+//
+// Ctrl/Cmd+S saves from anywhere.
 //
 // Auto-transitions: focusing any editable input flips NORMAL → INSERT;
-// blurring takes INSERT → NORMAL. The COMMAND-mode input is excluded so it
-// doesn't trigger auto-INSERT.
+// blurring takes INSERT → NORMAL. The COMMAND-mode input is excluded.
 
 import {
   rerenderKeymap,
@@ -19,9 +20,9 @@ import {
   isHelpOpen,
 } from "../../shell/render-shell.js";
 
-let mode             = "normal";
-let focusedPane      = "i";
-let handlers         = {};
+let mode              = "normal";
+let focusedPane       = "b";
+let handlers          = {};
 let listenersAttached = false;
 
 function isMobile() {
@@ -31,13 +32,15 @@ function isMobile() {
 // ── Init ─────────────────────────────────────────────────────────────────────
 /**
  *   handlers = {
- *     onFocusChange(paneKey),
- *     onIndexNav('up'|'down'|'open'),
- *     onUpdate():         save the open form (if any) and gate commit through
- *                         the bump-picker (:update)
- *     onQ():              close the current post
- *     onNew():            new post
- *     onE(arg):           :e <id> — open by id
+ *     onBrowseNav('up'|'down'|'open'),
+ *     onNew():            start a new entry
+ *     onEdit():           edit the open entry
+ *     onSave():           save the open entry
+ *     onQ():              close the open entry
+ *     onE(arg):           :e <id|slug>
+ *     onEra(arg):         :era <n>
+ *     onEscapeInsert(el): Esc pressed inside an editable field
+ *     onReset():          Esc pressed in normal mode
  *   }
  */
 export function initModes(h = {}) {
@@ -50,7 +53,8 @@ export function initModes(h = {}) {
   document.addEventListener("mousedown", onMouseDown);
   wirePaneFocus();
   setFocusedPane(focusedPane);
-  setMode("normal");
+  // A field may already hold focus (a new entry opened straight from the URL).
+  setMode(!isMobile() && isUserEditable(document.activeElement) ? "insert" : "normal");
 }
 
 function wirePaneFocus() {
@@ -83,14 +87,25 @@ function onFocusOut(e) {
 
 // ── Keydown ──────────────────────────────────────────────────────────────────
 function onKeyDown(e) {
+  // Save from anywhere, any mode, any screen size.
+  if ((e.metaKey || e.ctrlKey) && !e.altKey && e.key.toLowerCase() === "s") {
+    e.preventDefault();
+    handlers.onSave?.();
+    return;
+  }
+
   if (isMobile()) return;
 
   // Inside a non-command editable, leave keys alone.
   if (isEditable(e.target) && !e.target.classList.contains("shell-cmd-input")) {
-    // Allow Esc to drop INSERT and return to NORMAL by blurring.
+    // Esc drops INSERT and returns to NORMAL by blurring — unless the
+    // citation autocomplete is open, in which case Esc belongs to it.
     if (mode === "insert" && e.key === "Escape") {
-      e.target.blur();
+      if (document.querySelector(".write-complete:not([hidden])")) return;
+      const el = e.target;
+      el.blur();
       e.preventDefault();
+      handlers.onEscapeInsert?.(el);
     }
     return;
   }
@@ -99,61 +114,48 @@ function onKeyDown(e) {
     return onCommandKey(e);
   }
 
-  // Picker mode (bump-picker open) — the picker installs its own capture-
-  // phase listener and owns all keystrokes. modes.js stays out of the way.
-  if (mode === "picker") {
-    return;
-  }
-
   // Normal mode
-  // Help overlay toggle. This document handler is capture-phase, so it runs
-  // before the overlay's own keydown — toggleHelp() handles both open and
-  // close from here; the overlay's listener is a redundant safety net.
+  if (e.metaKey || e.ctrlKey || e.altKey) return;
+
   if (e.key === "?") {
     toggleHelp();
     e.preventDefault();
     return;
   }
 
-  // Esc — if the overlay is open, close it; otherwise return focus to the
-  // primary pane (Index) and clear any error flash.
+  // Esc — close the overlay if open; otherwise reset (close a diff) and
+  // return focus to Browse.
   if (e.key === "Escape") {
     e.preventDefault();
     if (isHelpOpen()) { closeHelp(); return; }
     clearErrorFlash();
-    setFocusedPane("i");
+    handlers.onReset?.();
+    setFocusedPane("b");
     return;
   }
 
-  if (e.key === "i" || e.key === "m" || e.key === "d") {
+  if (e.key === "b" || e.key === "r" || e.key === "m") {
     setFocusedPane(e.key);
     e.preventDefault();
     return;
   }
 
-  if (focusedPane === "i") {
+  if (e.key === "n") { handlers.onNew?.();  e.preventDefault(); return; }
+  if (e.key === "i") { handlers.onEdit?.(); e.preventDefault(); return; }
+
+  if (focusedPane === "b") {
     if (e.key === "j" || e.key === "ArrowDown") {
-      handlers.onIndexNav?.("down");
+      handlers.onBrowseNav?.("down");
       e.preventDefault();
       return;
     }
     if (e.key === "k" || e.key === "ArrowUp") {
-      handlers.onIndexNav?.("up");
-      e.preventDefault();
-      return;
-    }
-    if (e.key === "h" || e.key === "ArrowLeft") {
-      handlers.onIndexNav?.("collapse");
-      e.preventDefault();
-      return;
-    }
-    if (e.key === "l" || e.key === "ArrowRight") {
-      handlers.onIndexNav?.("expand");
+      handlers.onBrowseNav?.("up");
       e.preventDefault();
       return;
     }
     if (e.key === "Enter") {
-      handlers.onIndexNav?.("open");
+      handlers.onBrowseNav?.("open");
       e.preventDefault();
       return;
     }
@@ -200,8 +202,9 @@ function onCommandKey(e) {
   }
   if (e.key === "Enter") {
     e.preventDefault();
-    executeCommand(input.value.trim());
+    const raw = input.value.trim();
     exitCommandMode();
+    executeCommand(raw);
     return;
   }
   if (e.key === "Backspace" && input.value === "") {
@@ -215,38 +218,39 @@ function executeCommand(raw) {
   const [name, ...rest] = raw.split(/\s+/);
   const arg = rest.join(" ");
   switch (name) {
-    case "update": handlers.onUpdate?.(); break;
+    case "w":      handlers.onSave?.(); break;
     case "q":      handlers.onQ?.(); break;
     case "new":    handlers.onNew?.(); break;
     case "e":      if (arg) handlers.onE?.(arg); break;
-    case "theme":  handlers.onTheme?.(arg); break;
-    case "help":   flashStatus("help is not yet implemented"); break;
+    case "era":    handlers.onEra?.(arg); break;
     default:       flashStatus(`not a command: ${name}`);
   }
 }
 
-// ── Error flash ──────────────────────────────────────────────────────────────
-// One cancelable timer; resets to the canonical resting text "⏵ ready" rather
-// than capturing-and-restoring (which let a mid-flash Esc restore stale text).
-// Exported so every flash path (incl. the entry file) shares this mechanism.
+// ── Status flashes ───────────────────────────────────────────────────────────
+// One cancelable timer; resets to the canonical resting text "⏵ ready".
+// `flashStatus` is for problems (red, "! "); `flashNote` is for news.
 let flashTimer = null;
 
-export function flashStatus(msg) {
+function flash(msg, isError) {
   if (flashTimer) clearTimeout(flashTimer);
   // Defer one tick so the message lands in the rebuilt #shell-status-state
-  // after command mode exits (executeCommand runs before exitCommandMode).
+  // if command mode has just exited.
   flashTimer = setTimeout(() => {
     const el = document.getElementById("shell-status-state");
     if (!el) { flashTimer = null; return; }
-    el.textContent = `! ${msg}`;
-    el.classList.add("shell-status-state--error");
+    el.textContent = `${isError ? "!" : "⏵"} ${msg}`;
+    el.classList.toggle("shell-status-state--error", isError);
     flashTimer = setTimeout(() => {
       el.textContent = "⏵ ready";
       el.classList.remove("shell-status-state--error");
       flashTimer = null;
-    }, 2000);
+    }, isError ? 3000 : 2500);
   }, 0);
 }
+
+export function flashStatus(msg) { flash(msg, true); }
+export function flashNote(msg)   { flash(msg, false); }
 
 export function clearErrorFlash() {
   if (flashTimer) { clearTimeout(flashTimer); flashTimer = null; }
@@ -265,6 +269,7 @@ export function setMode(m) {
     chip.textContent = `-- ${m.toUpperCase()} --`;
     chip.className   = "shell-status-mode shell-status-mode--" + m;
   }
+  rerenderKeymap();
 }
 
 export function setFocusedPane(key) {
@@ -277,7 +282,6 @@ export function setFocusedPane(key) {
   document.querySelectorAll(".shell-pane").forEach((p) => {
     p.classList.toggle("is-focused", p.dataset.pane === key);
   });
-  handlers.onFocusChange?.(key);
   rerenderKeymap();
 }
 

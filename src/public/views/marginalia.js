@@ -1,8 +1,9 @@
 // ── Marginalia view ──────────────────────────────────────────────────────────
-// Paratext for the currently-open post. Shows status, kind, register, dates,
-// confidence, subjects, and links, then the apparatus proper: footnotes and a
-// works-cited list, each numbered to match the inline markers in the Read pane
-// (see src/markdown/paratext.js). When no post is open, shows a brief hint.
+// Paratext for the currently-open entry: its medium, when it was written and
+// revised, and its length. Subjects, links, footnotes and works cited appear
+// only when the entry has them. Version history appears only when the caller
+// passes `versions` — on the public site that means the entry is marked
+// `history: public`. When no entry is open, shows a brief hint.
 
 import { marked } from "marked";
 
@@ -19,16 +20,7 @@ export function renderMarginalia(container, post, { allPosts, onSelect, versions
     return;
   }
 
-  const rows = [];
-  rows.push(["id",         post.id]);
-  if (post.version) rows.push(["version", `v${escapeHTML(post.version)}`]);
-  rows.push(["status",     `<span class="marginalia-status marginalia-status--${escapeAttr(post.status)}">${escapeHTML(post.status)}</span>`]);
-  rows.push(["kind",       post.kind]);
-  rows.push(["register",   post.register]);
-  if (post.confidence) rows.push(["confidence", post.confidence]);
-  rows.push(["created",    formatDate(post.created)]);
-  if (post.revised) rows.push(["revised", formatDate(post.revised)]);
-  rows.push(["length",     `${post.length} words`]);
+  const rows = publicRows(post);
 
   // The current live version is not part of `versions` (that array holds only
   // superseded snapshots). Synthesize a row for it at the top of the list so
@@ -41,8 +33,8 @@ export function renderMarginalia(container, post, { allPosts, onSelect, versions
     category: "current",
     revised:  formatDate(post.revised),
   };
-  const verEntries = [currentEntry, ...(versions || []).slice().reverse()];
-  {
+  const verEntries = versions ? [currentEntry, ...versions.slice().reverse()] : [];
+  if (versions) {
     // Newest-first; each row shows version, revised date, and category.
     // URL fragment is `?v=X.Y.Z` (or `?v=current`) so reloads land on the
     // same diff. The click handler intercepts and goes through the SPA
@@ -135,7 +127,7 @@ export function renderMarginalia(container, post, { allPosts, onSelect, versions
 // their href, and a `↩` back-link to the first marker (fnref-N / citeref-N).
 // The cross-pane click-to-highlight wiring lands in Phase 2; the anchor hrefs
 // are the no-JS fallback until then.
-function renderParatext(post) {
+export function renderParatext(post) {
   let html = "";
 
   if (post.footnotes?.length) {
@@ -181,8 +173,23 @@ function formatCitation(c) {
   return inner;
 }
 
-function formatDate(d) {
-  if (!(d instanceof Date)) return "";
+/**
+ * The rows every reader sees: medium, written, revised, length. Exported so
+ * the admin's Marginalia shows exactly what the public one will.
+ */
+export function publicRows(post) {
+  const rows = [];
+  if (post.medium) rows.push(["medium", escapeHTML(post.medium)]);
+  const written = formatDate(post.created);
+  const revised = formatDate(post.revised);
+  rows.push(["written", written]);
+  if (revised && revised !== written) rows.push(["revised", revised]);
+  rows.push(["length", `${post.length} ${post.length === 1 ? "word" : "words"}`]);
+  return rows;
+}
+
+export function formatDate(d) {
+  if (!(d instanceof Date) || Number.isNaN(+d)) return "";
   return d.toISOString().slice(0, 10);
 }
 

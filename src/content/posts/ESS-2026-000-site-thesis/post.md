@@ -5,10 +5,6 @@ slug: site-thesis
 title: Site Thesis
 created: 2026-05-16
 revised: 2026-07-08
-status: stable
-kind: essay
-register: academic
-confidence: likely
 subjects:
   - site-thesis
   - canon-formation

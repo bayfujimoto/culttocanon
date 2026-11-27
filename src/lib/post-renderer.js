@@ -44,7 +44,7 @@ function parseBodyFor(post) {
 }
 
 /**
- * Build the post header markup (kind/status, title, epigraph, id + dates).
+ * Build the post header markup (title, medium + date, epigraph).
  * Shared by `renderPost` and `renderDiff` so the diff view shows the same
  * header as the rendered post. Returns "" for a falsy post.
  */
@@ -57,7 +57,7 @@ function renderPostHeader(post) {
     <header class="post-header">
       <h1 class="post-title">${escapeHTML(post.title)}</h1>
       <div class="post-kind-row">
-        <span class="post-kind">${escapeHTML(post.kind)}</span>
+        ${post.medium ? `<span class="post-kind">${escapeHTML(post.medium)}</span>` : ""}
         <time class="post-kind-date" datetime="${created.iso}">${created.human}</time>
       </div>
       ${post.epigraph ? `<p class="post-epigraph">${escapeHTML(post.epigraph)}</p>` : ""}
@@ -66,8 +66,9 @@ function renderPostHeader(post) {
 }
 
 /**
- * Build the post colophon markup. The incunabula convention: id, version,
- * date in day.romanMonth.year form, and the site name — set in mono small
+ * Build the post colophon markup. The incunabula convention: id, date in
+ * day.romanMonth.year form, and the site name (plus the version, only when
+ * the entry's history is public) — set in mono small
  * caps to echo the topbar register and to close the piece with explicit
  * bibliographic ceremony rather than trailing off. Returns "" for posts
  * without an id.
@@ -75,7 +76,7 @@ function renderPostHeader(post) {
 function renderColophon(post) {
   if (!post || !post.id) return "";
   const parts = [ escapeHTML(post.id) ];
-  if (post.version) parts.push(`v${escapeHTML(post.version)}`);
+  if (post.version && post.history === "public") parts.push(`v${escapeHTML(post.version)}`);
   const d = formatColophonDate(post.created);
   if (d) parts.push(d);
   parts.push("cult to canon");
@@ -329,8 +330,10 @@ export function renderDiff(container, opts = {}) {
 function formatDate(d) {
   if (!(d instanceof Date)) return { iso: "", human: "" };
   const iso   = d.toISOString().slice(0, 10);
+  // Dates are stored date-only (UTC midnight). Format in UTC so a reader west
+  // of Greenwich does not see the day before.
   const human = d.toLocaleDateString("en-US", {
-    year: "numeric", month: "short", day: "numeric",
+    year: "numeric", month: "short", day: "numeric", timeZone: "UTC",
   });
   return { iso, human };
 }
@@ -339,9 +342,9 @@ function formatDate(d) {
 const ROMAN_MONTHS = ["i","ii","iii","iv","v","vi","vii","viii","ix","x","xi","xii"];
 function formatColophonDate(d) {
   if (!(d instanceof Date) || isNaN(d.getTime())) return "";
-  const day   = d.getDate();
-  const month = ROMAN_MONTHS[d.getMonth()] || "";
-  const year  = d.getFullYear();
+  const day   = d.getUTCDate();
+  const month = ROMAN_MONTHS[d.getUTCMonth()] || "";
+  const year  = d.getUTCFullYear();
   return `${day}.${month}.${year}`;
 }
 

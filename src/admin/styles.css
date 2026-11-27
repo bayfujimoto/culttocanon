@@ -1,890 +1,285 @@
-/* ── Admin-specific styles — Phase 3 ────────────────────────────────────────
-   The dark palettes are defined in tokens.css under [data-theme="admin*"].
-   These chrome rules are scoped to [data-surface="admin"] instead — a marker
-   the admin entry sets once on <html>, so they apply under every admin theme
-   without enumerating each one (and never leak to the public site).
-   This file holds:
-     1. The CRT glow on bright elements (color tracks --glow per theme)
-     2. Index pane (left)
-     3. Manuscript pane (top right) — dashboard + form
-     4. Dispatch pane (bottom right) — pending changes + commit
+/* ── Admin styles ────────────────────────────────────────────────────────────
+   The admin wears the public theme. Everything in Browse, Read and Marginalia
+   is styled by src/public/styles.css and src/styles/post-body.css; this file
+   adds only what the public site does not have: the signal that this is the
+   admin, the editor, and the controls in Marginalia.
+
+   Nothing here names a colour directly. Every value is a token, so a future
+   dark window needs no changes in this file.
    ───────────────────────────────────────────────────────────────────────── */
 
-/* ── Minimal scrollbars ────────────────────────────────────────────────────
-   Thin, trackless, phosphor-tinted thumb that only asserts itself on hover.
-   Scoped to the admin surface so the public site keeps native scrollbars. */
-
-[data-surface="admin"] * {
-  scrollbar-width: thin;                            /* Firefox */
-  scrollbar-color: var(--border-faint) transparent;
-}
-
-[data-surface="admin"] ::-webkit-scrollbar {
-  width: 6px;
-  height: 6px;
-}
-
-[data-surface="admin"] ::-webkit-scrollbar-track,
-[data-surface="admin"] ::-webkit-scrollbar-corner {
-  background: transparent;
-}
-
-[data-surface="admin"] ::-webkit-scrollbar-thumb {
-  background: var(--border-faint);
-  border-radius: 0;
-}
-
-[data-surface="admin"] ::-webkit-scrollbar-thumb:hover {
-  background: var(--border-strong);
-}
-
-[data-surface="admin"] ::-webkit-scrollbar-button {
-  display: none;
-}
-
-/* ── Phosphor glow ─────────────────────────────────────────────────────── */
-
-[data-surface="admin"] .shell-identity-name,
-[data-surface="admin"] .shell-pane-letter,
-[data-surface="admin"] .shell-statusbar-keymap kbd {
-  text-shadow:
-    0 0 1px currentColor,
-    0 0 4px rgb(var(--glow) / 0.7),
-    0 0 10px rgb(var(--glow) / 0.45),
-    0 0 20px rgb(var(--glow) / 0.25);
-}
-
-[data-surface="admin"] .shell-identity-cursor {
-  box-shadow:
-    0 0 3px var(--fg),
-    0 0 8px rgb(var(--glow) / 0.6),
-    0 0 16px rgb(var(--glow) / 0.35);
-}
-
+/* ── The signal ──────────────────────────────────────────────────────────────
+   Two marks say "you are in the back room": the word `admin` beside the
+   version in the topbar (see .shell-identity-tag in shell.css) and the window
+   border in the same accent. Text plus one colour — neither depends on the
+   window being light or dark. */
 [data-surface="admin"] #app {
-  box-shadow:
-    0 0 0 1px var(--border),
-    0 18px 50px rgba(0, 0, 0, 0.55),
-    0 0 120px rgb(var(--glow) / 0.1),
-    0 0 40px rgb(var(--glow) / 0.06);
+  border-color: var(--accent-orange);
 }
 
-/* Phosphor bloom around the focused pane. Scoped to the admin surface so it
-   applies under every theme; the color tracks each theme's --glow token. The
-   tight inset ring lifts the border off the bezel; the outer falloff is the
-   bloom. .shell-pane.is-focused (shell.css) sets only border-color, so there
-   is no box-shadow to conflict with. */
-[data-surface="admin"] .shell-pane.is-focused {
-  box-shadow:
-    inset 0 0 0 1px rgb(var(--glow) / 0.8),
-    inset 0 0 6px rgb(var(--glow) / 0.22),
-    0 0 6px rgb(var(--glow) / 0.6),
-    0 0 16px rgb(var(--glow) / 0.35),
-    0 0 32px rgb(var(--glow) / 0.18);
-}
+/* Rows that exist only in this browser, or are not yet public. */
+.browse-row.is-draft .browse-title { color: var(--fg-muted); }
+.browse-row.is-draft .browse-date  { color: var(--accent-orange); }
 
-/* The notched label and collapse toggle straddle the top border with an
-   opaque var(--bg) background. At its default 1em height that fill is too
-   short to cover the focused pane's glow ring, so the bloom bleeds out above
-   and below the title and looks clipped. Grow the opaque fill vertically
-   (extra padding-block) and pull `top` up by the same amount so the text
-   stays put while the black background masks the ring's glow cleanly. */
-[data-surface="admin"] .shell-pane-label,
-[data-surface="admin"] .shell-pane-collapse {
-  padding-block: 0.7em;
-  top: calc(-0.55em - 0.7em);
-}
-
-/* ─────────────────────────────────────────────────────────────────────────
-   Index pane
-   ───────────────────────────────────────────────────────────────────────── */
-
-/* Mirror the reference Explorer: drop the pane body's default padding so the
-   tree highlight spans edge-to-edge. The toolbar re-adds horizontal inset;
-   the tree's own `padding: 12px 0 10px` supplies the rest. */
-.shell-pane[data-pane="i"] .shell-pane-body {
-  padding: 0;
-  display: flex;
-  flex-direction: column;
-}
-
-.index-toolbar {
+/* ── Read pane: bar above the entry ──────────────────────────────────────── */
+.write-bar {
   display: flex;
   align-items: baseline;
-  gap: 8px;
+  gap: 4px;
+  max-width: 62ch;
+  margin: 0 auto 6px;
   font-family: var(--font-mono);
   font-size: var(--text-xs);
-  flex-shrink: 0;
-  padding: 16px 16px 10px;
 }
 
-/* Scroll region under the fixed toolbar — the tree lives here and scrolls. */
-.index-tree-mount {
-  flex: 1;
-  overflow: auto;
-  min-height: 0;
-}
-
-.index-count {
-  color: var(--fg-dim);
-  letter-spacing: 0.04em;
-}
-
-.index-new {
+.write-lint {
   margin-left: auto;
-  background: transparent;
-  border: 1px solid var(--border-faint);
-  color: var(--fg-muted);
-  font-family: inherit;
-  font-size: inherit;
-  letter-spacing: 0.08em;
-  padding: 2px 8px;
-  cursor: pointer;
-  border-radius: 1px;
-  transition: all 0.08s steps(2, end);
-}
-
-.index-new:hover {
-  border-color: var(--border-strong);
-  color: var(--fg);
-}
-
-/* Item-row metadata lives inside the shared tree's .tree-meta span. */
-
-.index-vis {
-  color: var(--fg-dim);
-  font-size: 0.85em;
-}
-
-.index-status {
-  font-size: 0.85em;
-  text-transform: uppercase;
-  letter-spacing: 0.1em;
-  border: 1px solid currentColor;
-  padding: 0 3px;
-  border-radius: 1px;
-}
-
-.index-status--draft     { color: var(--accent-amber); }
-.index-status--evergreen { color: var(--accent-green); }
-.index-status--abandoned { color: var(--fg-dim); text-decoration: line-through; }
-
-.index-empty {
-  color: var(--fg-dim);
-  text-align: center;
-  margin-top: 32px;
-  padding: 0 16px;
-  font-size: var(--text-sm);
-}
-
-/* ─────────────────────────────────────────────────────────────────────────
-   Manuscript — dashboard
-   ───────────────────────────────────────────────────────────────────────── */
-
-.dashboard {
-  max-width: 480px;
-  margin: 40px auto;
-  text-align: center;
-  font-family: var(--font-mono);
-  color: var(--fg-muted);
-}
-
-.dashboard-heading {
-  font-family: var(--font-mono);
-  font-size: var(--text-md);
-  font-weight: 400;
-  letter-spacing: 0.16em;
-  color: var(--fg);
-  margin-bottom: 8px;
-  text-shadow:
-    0 0 1px currentColor,
-    0 0 5px rgb(var(--glow) / 0.6),
-    0 0 14px rgb(var(--glow) / 0.35),
-    0 0 28px rgb(var(--glow) / 0.2);
-}
-
-.dashboard-sub {
-  font-size: var(--text-xs);
-  letter-spacing: 0.08em;
-  color: var(--fg-dim);
-  margin-bottom: 32px;
-  text-transform: uppercase;
-}
-
-.dashboard-stats {
-  display: grid;
-  grid-template-columns: repeat(4, 1fr);
-  gap: 12px;
-  margin: 0 auto 32px;
-  font-size: var(--text-sm);
-}
-
-.dashboard-stats > div {
-  border: 1px solid var(--border-faint);
-  padding: 12px 8px;
-}
-
-.dashboard-stats dt {
-  font-size: 10px;
-  letter-spacing: 0.1em;
-  text-transform: uppercase;
-  color: var(--fg-dim);
-  margin-bottom: 4px;
-}
-
-.dashboard-stats dd {
-  color: var(--fg);
-  font-size: 1.4rem;
-  font-family: var(--font-mono);
-}
-
-.dashboard-hints {
-  font-size: var(--text-xs);
-  color: var(--fg-muted);
+  color: var(--accent-orange);
   letter-spacing: 0.04em;
-  line-height: 1.7;
-}
-
-.dashboard-hints kbd {
-  font-family: var(--font-mono);
-  color: var(--identity-accent);
-  background: transparent;
-  padding: 0 2px;
-}
-
-.dashboard-empty {
-  color: var(--fg-muted);
-  margin-top: 60px;
-  font-size: var(--text-sm);
-}
-
-.dashboard-empty code {
-  color: var(--accent-amber);
-}
-
-/* ─────────────────────────────────────────────────────────────────────────
-   Manuscript — form
-   ───────────────────────────────────────────────────────────────────────── */
-
-.form {
-  font-family: var(--font-mono);
-  font-size: var(--text-sm);
-  color: var(--fg-muted);
-}
-
-.form-header {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  margin-bottom: 18px;
-  padding-bottom: 10px;
-  border-bottom: 1px solid var(--border-faint);
-}
-
-.form-title {
-  color: var(--fg);
-  font-size: var(--text-md);
-  letter-spacing: 0.04em;
-  flex: 1;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.form-id {
-  color: var(--fg-dim);
-  font-size: var(--text-xs);
-  letter-spacing: 0.05em;
-}
-
-/* The update + delete buttons sit together, right-aligned in the header. */
-.form-actions {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  flex: none;
-}
-
-/* One phosphor button treatment, shared by Save and the slug-fill control.
-   Kept compact — just enough padding to register as a button. */
-.form-save,
-.form-slug-fill {
-  background: transparent;
-  border: 1px solid var(--border-strong);
-  color: var(--fg);
-  font-family: var(--font-mono);
-  font-size: var(--text-xs);
-  letter-spacing: 0.08em;
-  padding: 3px 8px;
-  cursor: pointer;
-  border-radius: 1px;
-  transition: all 0.08s steps(2, end);
-}
-
-.form-save:hover,
-.form-slug-fill:hover {
-  background: var(--bg-elevated);
-  border-color: var(--border-strong);
-  color: var(--fg);
-}
-
-/* Paratext insert helpers — a compact toolbar above the body textarea. Two
-   quiet phosphor buttons that splice footnote / citation stubs at the caret
-   (see mountParatextToolbar in post-form.js). */
-.form-paratext-bar {
-  display: flex;
-  gap: 6px;
-  margin-bottom: 6px;
-}
-
-.form-paratext-btn {
-  background: transparent;
-  border: 1px solid var(--border-strong);
-  color: var(--fg-dim);
-  font-family: var(--font-mono);
-  font-size: var(--text-xs);
-  letter-spacing: 0.08em;
-  padding: 2px 8px;
-  cursor: pointer;
-  border-radius: 1px;
-  transition: all 0.08s steps(2, end);
-}
-
-.form-paratext-btn:hover {
-  background: var(--bg-elevated);
-  border-color: var(--border-strong);
-  color: var(--fg);
-}
-
-/* Live lint readout — right-aligned in the toolbar, amber when there are
-   issues, full list in the tooltip. Hidden when clean. */
-.form-paratext-lint {
-  margin-left: auto;
-  align-self: center;
-  font-family: var(--font-mono);
-  font-size: var(--text-xs);
-  letter-spacing: 0.04em;
-  color: var(--accent-amber);
   cursor: help;
 }
 
-.form-paratext-lint:empty {
-  display: none;
+/* ── Read pane: the editor ───────────────────────────────────────────────────
+   Same column, same faces and sizes as a rendered entry (.post / .post-title
+   in post-body.css), so the text sits where it will sit for a reader. */
+.write {
+  max-width: 62ch;
+  margin: 0 auto;
+  padding: 8px 0 24px;
 }
 
-/* Citation-key autocomplete — a dropdown anchored to the body textarea,
-   shown while typing `[@` (see wireCitationAutocomplete in post-form.js). */
-.form-control--body {
-  position: relative;
-}
-
-.form-cite-complete {
-  position: absolute;
-  left: 8px;
-  bottom: 8px;
-  z-index: 20;
-  margin: 0;
-  padding: 2px;
-  min-width: 160px;
-  max-height: 168px;
-  overflow-y: auto;
-  list-style: none;
-  background: var(--bg-elevated);
-  border: 1px solid var(--border-strong);
-  border-radius: 2px;
-  box-shadow: 0 4px 14px -4px rgba(0, 0, 0, 0.5);
-  font-family: var(--font-mono);
-  font-size: var(--text-xs);
-}
-
-.form-cite-complete[hidden] {
-  display: none;
-}
-
-.form-cite-complete li {
-  padding: 3px 8px;
-  color: var(--fg-muted);
-  cursor: pointer;
-  white-space: nowrap;
-}
-
-.form-cite-complete li.is-active,
-.form-cite-complete li:hover {
-  background: color-mix(in srgb, var(--fg) 14%, transparent);
-  color: var(--fg);
-}
-
-/* Delete — quiet by default, reddening on hover and through the confirm gate. */
-.form-delete {
-  background: transparent;
-  border: 1px solid var(--border-strong);
-  color: var(--fg-dim);
-  font-family: var(--font-mono);
-  font-size: var(--text-xs);
-  letter-spacing: 0.08em;
-  padding: 3px 8px;
-  cursor: pointer;
-  border-radius: 1px;
-  transition: all 0.08s steps(2, end);
-}
-
-.form-delete:hover {
-  background: var(--bg-elevated);
-  border-color: var(--accent-red);
-  color: var(--accent-red);
-}
-
-/* Inline "type the slug to confirm" gate that replaces the header actions. */
-.form-delete-prompt {
-  font-family: var(--font-mono);
-  font-size: var(--text-xs);
-  letter-spacing: 0.04em;
-  color: var(--fg-dim);
-  white-space: nowrap;
-}
-
-.form-delete-prompt code {
-  color: var(--accent-red);
-}
-
-.form-delete-input {
-  width: 14ch;
-  background: var(--bg-elevated);
-  border: 1px solid var(--border-strong);
-  color: var(--fg);
-  font-family: var(--font-mono);
-  font-size: var(--text-xs);
-  padding: 3px 6px;
-  border-radius: 1px;
-}
-
-.form-delete-input:focus {
-  outline: none;
-  border-color: var(--accent-red);
-}
-
-.form-delete-go {
-  background: transparent;
-  border: 1px solid var(--accent-red);
-  color: var(--accent-red);
-  font-family: var(--font-mono);
-  font-size: var(--text-xs);
-  letter-spacing: 0.08em;
-  padding: 3px 8px;
-  cursor: pointer;
-  border-radius: 1px;
-  transition: all 0.08s steps(2, end);
-}
-
-.form-delete-go:hover:not(:disabled) {
-  background: var(--accent-red);
-  color: var(--bg);
-}
-
-.form-delete-go:disabled {
-  border-color: var(--border-strong);
-  color: var(--fg-dim);
-  opacity: 0.5;
-  cursor: not-allowed;
-}
-
-.form-delete-cancel {
-  background: transparent;
-  border: 1px solid var(--border-strong);
-  color: var(--fg-dim);
-  font-family: var(--font-mono);
-  font-size: var(--text-xs);
-  letter-spacing: 0.08em;
-  padding: 3px 8px;
-  cursor: pointer;
-  border-radius: 1px;
-  transition: all 0.08s steps(2, end);
-}
-
-.form-delete-cancel:hover {
-  background: var(--bg-elevated);
-  color: var(--fg);
-}
-
-.form-fields {
-  display: flex;
-  flex-direction: column;
-  gap: 10px;
-}
-
-.form-row {
-  display: grid;
-  grid-template-columns: 100px 1fr;
-  gap: 12px;
-  align-items: baseline;
-}
-
-.form-label {
-  font-size: var(--text-xs);
-  letter-spacing: 0.08em;
-  text-transform: lowercase;
-  color: var(--fg-dim);
-  padding-top: 6px;
-}
-
-.form-req {
-  color: var(--accent-amber);
-  margin-left: 2px;
-}
-
-.form-control {
-  min-width: 0;
-}
-
-.form-input {
+.write-title,
+.write-body {
+  display: block;
   width: 100%;
-  background: var(--bg-elevated);
-  border: 1px solid var(--border-faint);
-  color: var(--fg);
-  font-family: var(--font-mono);
-  font-size: var(--text-xs);
-  padding: 5px 8px;
-  border-radius: 1px;
-  outline: none;
-  /* Phosphor block caret. caret-shape is honored in Chrome/Safari; Firefox
-     ignores it and falls back to a recolored thin caret — accepted. The
-     platform handles caret blink. */
-  caret-color: var(--fg);
-  caret-shape: block;
-}
-
-/* .is-mono is retained as a no-op marker: every .form-input is now monospace
-   at one size. Kept so the post-form.js markup needn't change. */
-
-.form-input:focus {
-  border-color: var(--border-strong);
-  background: var(--bg);
-  box-shadow: inset 0 0 0 1px var(--border-strong);
-}
-
-.form-input[readonly] {
-  color: var(--fg-muted);
-  cursor: default;
-}
-
-textarea.form-input {
-  resize: vertical;
-  line-height: 1.5;
-}
-
-.form-slug-row {
-  display: flex;
-  gap: 4px;
-  align-items: center;
-}
-
-.form-slug-row .form-input {
-  flex: 1;
-}
-
-.form-slug-fill {
-  flex-shrink: 0;
-  padding: 3px 8px;
-}
-
-/* Date field — plain text, validated on blur (see post-form.js) */
-.form-date.is-invalid,
-.form-date.is-invalid:focus {
-  border-color: var(--accent-amber);
-  box-shadow: inset 0 0 0 1px var(--accent-amber);
-}
-
-/* Body textarea drag-over state — wireImageUpload toggles this class while a
-   file is being dragged over the body field. The cyan flash matches the
-   accent the admin uses for "active interaction" generally. */
-textarea.form-input.is-dropping {
-  border-color: var(--accent-cyan);
-  box-shadow: inset 0 0 0 1px var(--accent-cyan);
-}
-
-/* ── Listbox (custom <select> replacement; see forms/listbox.js) ──────────── */
-
-.form-listbox-wrap {
-  position: relative;
-}
-
-.form-listbox {
-  width: 100%;
-  display: flex;
-  align-items: center;
-  background: var(--bg-elevated);
-  border: 1px solid var(--border-faint);
-  color: var(--fg);
-  font-family: var(--font-mono);
-  font-size: var(--text-xs);
-  text-align: left;
-  padding: 5px 8px;
-  border-radius: 1px;
-  cursor: pointer;
-  outline: none;
-}
-
-.form-listbox:focus,
-.form-listbox[aria-expanded="true"] {
-  border-color: var(--border-strong);
-  background: var(--bg);
-  box-shadow: inset 0 0 0 1px var(--border-strong);
-}
-
-.form-listbox-value {
-  flex: 1;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-/* Reuse the old select-arrow glyph: two gradient triangles forming a caret. */
-.form-listbox-caret {
-  flex-shrink: 0;
-  width: 8px;
-  height: 8px;
-  margin-left: 8px;
-  background-image: linear-gradient(45deg, transparent 50%, var(--fg-muted) 50%),
-                    linear-gradient(135deg, var(--fg-muted) 50%, transparent 50%);
-  background-position: 0 calc(50% - 1px), 4px calc(50% - 1px);
-  background-size: 4px 4px;
-  background-repeat: no-repeat;
-}
-
-.form-listbox[aria-expanded="true"] .form-listbox-caret {
-  background-image: linear-gradient(45deg, transparent 50%, var(--fg) 50%),
-                    linear-gradient(135deg, var(--fg) 50%, transparent 50%);
-}
-
-@media (prefers-reduced-motion: no-preference) {
-  .form-listbox[aria-expanded="true"] .form-listbox-caret {
-    animation: shell-blink 1.1s step-end infinite;
-  }
-}
-
-.form-listbox-panel {
-  list-style: none;
-  margin: 0;
-  padding: 2px;
-  background: var(--bg-elevated);
-  border: 1px solid var(--border-strong);
-  border-radius: 1px;
-  box-shadow: 0 6px 24px rgba(0, 0, 0, 0.6);
-  overflow-y: auto;
-  z-index: 50;
-  font-family: var(--font-mono);
-  font-size: var(--text-xs);
-}
-
-.form-listbox-option {
-  display: flex;
-  align-items: baseline;
-  gap: 6px;
-  padding: 4px 6px;
-  color: var(--fg-muted);
-  cursor: pointer;
-  border-left: 2px solid transparent;
-  white-space: nowrap;
-}
-
-.form-listbox-option.is-active {
-  background: var(--bg-selected);
-  color: var(--fg);
-}
-
-.form-listbox-option.is-selected {
-  color: var(--fg);
-  border-left-color: var(--identity-accent);
-}
-
-.form-listbox-marker {
-  width: 8px;
-  color: var(--identity-accent);
-  visibility: hidden;
-}
-
-.form-listbox-option.is-selected .form-listbox-marker {
-  visibility: visible;
-}
-
-/* ─────────────────────────────────────────────────────────────────────────
-   Dispatch — pending changes + commits
-   ───────────────────────────────────────────────────────────────────────── */
-
-.dispatch {
-  font-family: var(--font-mono);
-  font-size: var(--text-xs);
-  color: var(--fg-muted);
-}
-
-.dispatch-header {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  margin-bottom: 12px;
-  padding-bottom: 8px;
-  border-bottom: 1px solid var(--border-faint);
-}
-
-.dispatch-count {
-  color: var(--fg);
-  letter-spacing: 0.06em;
-}
-
-.dispatch-empty-hint {
-  color: var(--fg-dim);
-  letter-spacing: 0.04em;
-}
-
-.dispatch-status {
-  color: var(--fg);
-  letter-spacing: 0.04em;
-  flex: 1;
-}
-
-.dispatch-status--saving { color: var(--accent-amber); }
-.dispatch-status--saved  { color: var(--accent-green); }
-.dispatch-status--error  { color: var(--accent-red); }
-
-.dispatch-btn {
-  margin-left: auto;
   background: transparent;
-  border: 1px solid var(--border-strong);
+  border: none;
+  border-left: 2px solid var(--border-faint);
+  border-radius: 0;
+  outline: none;
+  padding: 0 0 0 10px;
+  margin-left: -12px;
+  width: calc(100% + 12px);
   color: var(--fg);
-  font-family: var(--font-mono);
-  font-size: var(--text-xs);
-  letter-spacing: 0.08em;
-  padding: 3px 10px;
-  cursor: pointer;
-  border-radius: 1px;
-  transition: all 0.08s steps(2, end);
+  font-family: var(--font-serif);
 }
 
-.dispatch-btn:hover {
-  background: var(--bg-elevated);
+.write-title:focus,
+.write-body:focus {
+  border-left-color: var(--accent-orange);
 }
 
-.dispatch-list {
-  list-style: none;
-  margin: 0 0 18px;
-  padding: 0;
-}
-
-.dispatch-row {
-  display: grid;
-  grid-template-columns: 18px auto 1fr auto;
-  gap: 8px;
-  padding: 3px 4px;
-  align-items: baseline;
-  cursor: pointer;
-  border-left: 2px solid transparent;
-}
-
-.dispatch-row:hover {
-  background: var(--bg-elevated);
-}
-
-.dispatch-row.is-selected {
-  background: var(--bg-selected);
-  border-left-color: var(--identity-accent);
-}
-
-.dispatch-action {
-  text-align: center;
+.write-title {
+  font-size: 1.35rem;
   font-weight: 500;
+  line-height: 1.25;
+  margin-bottom: 20px;
 }
 
-.dispatch-action--add    { color: var(--accent-green); }
-.dispatch-action--edit   { color: var(--accent-amber); }
-.dispatch-action--delete { color: var(--accent-red); }
-
-.dispatch-id {
-  color: var(--fg);
-  letter-spacing: 0.04em;
-}
-
-.dispatch-path {
-  color: var(--fg-dim);
-  font-size: 10px;
+.write-body {
+  font-size: 1rem;
+  line-height: 1.6;
+  letter-spacing: 0.05em;
+  color: var(--fg-muted);
+  resize: none;
   overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  min-height: 12em;
 }
 
-.dispatch-bump {
-  color: var(--accent-green);
-  font-size: 10px;
-  letter-spacing: 0.04em;
-  white-space: nowrap;
-  justify-self: end;
-}
-
-.dispatch-history-title {
-  font-size: 10px;
-  letter-spacing: 0.1em;
-  text-transform: uppercase;
-  color: var(--fg-dim);
-  margin-bottom: 4px;
-  font-weight: 400;
-}
-
-.dispatch-commits {
-  list-style: none;
-  margin: 0;
-  padding: 0;
-}
-
-.dispatch-history-row {
-  display: grid;
-  grid-template-columns: 44px 1fr auto;
-  gap: 8px;
-  padding: 2px 4px;
-  font-size: 10px;
-  letter-spacing: 0.04em;
-}
-
-.dispatch-history-empty {
-  font-size: 10px;
+.write-title::placeholder,
+.write-body::placeholder {
   color: var(--fg-dim);
   font-style: italic;
 }
 
-.dispatch-history-time   { color: var(--fg-dim); }
-.dispatch-history-msg    { color: var(--fg-muted); }
-.dispatch-history-result { color: var(--accent-green); text-transform: uppercase; }
-
-.dispatch-history-row.is-error .dispatch-history-result { color: var(--accent-red); }
-
-/* ── Bump picker — opened by :update in the statusbar state row ──────────── */
-.shell-picker-options {
-  display: inline-flex;
-  gap: 10px;
-  align-items: center;
+.write-body.is-dropping {
+  border-left-color: var(--accent-blue);
+  background: var(--bg-elevated);
 }
 
-.shell-picker-option {
-  padding: 1px 6px;
-  border-radius: 2px;
-  color: var(--fg-muted);
+.write-body-wrap { position: relative; }
+
+/* Citation-key autocomplete, anchored under the text. */
+.write-complete {
+  position: absolute;
+  left: 0;
+  bottom: 0;
+  transform: translateY(100%);
+  z-index: 5;
+  list-style: none;
+  margin: 0;
+  padding: 2px 0;
+  min-width: 14ch;
+  max-height: 9em;
+  overflow: auto;
+  background: var(--bg-elevated);
+  border: 1px solid var(--border-strong);
+  font-family: var(--font-mono);
+  font-size: var(--text-xs);
+}
+.write-complete li { padding: 2px 8px; cursor: pointer; color: var(--fg-muted); }
+.write-complete li.is-active,
+.write-complete li:hover { background: var(--bg-selected); color: var(--fg); }
+
+/* ── Marginalia: the one action ──────────────────────────────────────────── */
+.adm-actions {
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+  margin-bottom: 12px;
+  font-family: var(--font-mono);
+  font-size: var(--text-xs);
+}
+
+.adm-save {
+  appearance: none;
+  background: var(--fg);
+  color: var(--bg);
+  border: 1px solid var(--fg);
+  border-radius: 1px;
+  font-family: inherit;
+  font-size: inherit;
+  letter-spacing: 0.08em;
+  padding: 3px 12px;
   white-space: nowrap;
+  cursor: pointer;
+}
+.adm-save:hover:not(:disabled) { opacity: 0.85; }
+.adm-save:disabled {
+  background: transparent;
+  color: var(--fg-dim);
+  border-color: var(--border-faint);
   cursor: default;
 }
 
-.shell-picker-option.is-selected {
-  background: var(--accent-violet);
-  color: var(--bg);
+.adm-state { color: var(--fg-dim); letter-spacing: 0.04em; white-space: nowrap; }
+.adm-state.is-dirty { color: var(--accent-orange); }
+
+/* ── Marginalia: chips (medium, draft/public, history) ───────────────────── */
+.adm-chips {
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: 3px;
 }
 
-.shell-picker-option kbd {
-  margin-right: 2px;
-}
-
-.shell-picker-context {
-  margin-left: auto;
-  color: var(--fg-dim);
+.adm-chip {
+  appearance: none;
+  background: transparent;
+  border: 1px solid var(--border-faint);
+  border-radius: 1px;
+  color: var(--fg-muted);
+  font-family: var(--font-mono);
   font-size: var(--text-xs);
-  letter-spacing: 0.02em;
+  letter-spacing: 0.04em;
+  line-height: 1.4;
+  padding: 0 6px;
+  cursor: pointer;
+}
+.adm-chip:hover { border-color: var(--border); color: var(--fg); }
+.adm-chip.is-active {
+  background: var(--bg-selected);
+  border-color: var(--border-strong);
+  color: var(--fg);
 }
 
-.shell-status-mode--picker { color: var(--accent-violet); }
+.adm-dim { color: var(--fg-dim); }
 
+/* ── Marginalia: history ─────────────────────────────────────────────────── */
+.adm-versions {
+  line-height: 1.7;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.adm-history-switch {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  margin-top: 8px;
+}
+
+/* ── Marginalia: more ────────────────────────────────────────────────────── */
+.adm-more-toggle {
+  appearance: none;
+  background: none;
+  border: none;
+  padding: 0;
+  margin-top: 14px;
+  color: var(--fg-dim);
+  font-family: var(--font-mono);
+  font-size: var(--text-xs);
+  letter-spacing: 0.05em;
+  cursor: pointer;
+}
+.adm-more-toggle:hover { color: var(--fg); }
+
+.adm-more {
+  margin-top: 8px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  font-family: var(--font-mono);
+  font-size: var(--text-xs);
+}
+.adm-more[hidden] { display: none; }
+
+.adm-field { display: flex; flex-direction: column; gap: 2px; }
+.adm-field-label { color: var(--fg-dim); letter-spacing: 0.05em; }
+
+.adm-input {
+  width: 100%;
+  background: var(--bg-elevated);
+  border: 1px solid var(--border-faint);
+  border-radius: 1px;
+  color: var(--fg);
+  font-family: var(--font-mono);
+  font-size: var(--text-xs);
+  line-height: 1.4;
+  padding: 3px 6px;
+  outline: none;
+  resize: vertical;
+}
+.adm-input:focus      { border-color: var(--border-strong); }
+.adm-input.is-invalid { border-color: var(--accent-red); }
+
+.adm-check {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--fg-muted);
+  cursor: pointer;
+}
+.adm-check input { accent-color: var(--fg); margin: 0; }
+
+.adm-delete {
+  margin-top: 8px;
+  padding-top: 8px;
+  border-top: 1px dotted var(--border-faint);
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 6px;
+}
+.adm-delete-btn {
+  appearance: none;
+  background: transparent;
+  border: 1px solid var(--accent-red);
+  border-radius: 1px;
+  color: var(--accent-red);
+  font-family: var(--font-mono);
+  font-size: var(--text-xs);
+  letter-spacing: 0.04em;
+  padding: 0 6px;
+  line-height: 1.4;
+  cursor: pointer;
+}
+.adm-delete-btn:disabled { opacity: 0.4; cursor: not-allowed; }
+.adm-delete-prompt { color: var(--fg-muted); }
+.adm-delete-prompt code { color: var(--fg); background: var(--bg-elevated); padding: 0 4px; }
+.adm-delete-row { display: inline-flex; gap: 4px; }
+
+/* On a phone the fields need to be at least 16px or iOS zooms the page. */
+@media (max-width: 700px) {
+  .write-title, .write-body { margin-left: 0; width: 100%; }
+  .write-body, .adm-input   { font-size: 16px; }
+}

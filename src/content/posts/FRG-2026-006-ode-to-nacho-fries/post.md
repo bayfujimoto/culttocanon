@@ -5,14 +5,10 @@ slug: ode-to-nacho-fries
 title: An Ode to Nacho Fries
 created: 2026-05-23
 revised: 2026-11-27
-status: stable
-kind: fragment
-register: belletristic
-confidence: highly-likely
 subjects:
   - food
   - personal canon
-visibility: private
+visibility: draft
 ---
 
 

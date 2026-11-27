@@ -19,13 +19,12 @@ const FIELD_ORDER = [
   "title",
   "created",
   "revised",
-  "status",
-  "kind",
-  "register",
-  "confidence",
+  "published",
+  "medium",
+  "visibility",
+  "history",
   "subjects",
   "links",
-  "visibility",
   "series",
   "epigraph",
 ];
@@ -44,7 +43,7 @@ export function serializePost(post) {
   // timestamp. The files in src/content/posts/ use the unquoted form, so strip
   // the quotes on date-only values for the known date keys to keep diffs clean.
   yamlStr = yamlStr.replace(
-    /^(created|revised): "(\d{4}-\d{2}-\d{2})"$/gm,
+    /^(created|revised|published): "(\d{4}-\d{2}-\d{2})"$/gm,
     "$1: $2"
   );
 
@@ -67,7 +66,8 @@ function buildFrontMatter(post) {
   // schema adds fields we don't recognize, preserve them).
   for (const [key, val] of Object.entries(post)) {
     if (key.startsWith("_")) continue;     // internal fields (_file, etc.)
-    if (key === "body" || key === "length") continue;
+    if (key === "body" || key === "length" || key === "folder") continue;
+    if (key === "footnotes" || key === "citations") continue;
     if (FIELD_ORDER.includes(key)) continue;
     if (!shouldEmit(val)) continue;
     out[key] = normalize(key, val);

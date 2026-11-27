@@ -1,6 +1,6 @@
 // ── Paratext lint ────────────────────────────────────────────────────────────
 // Advisory checks over a post's footnote/citation apparatus, run in the admin
-// while authoring (see the toolbar readout in forms/post-form.js). Non-blocking
+// while authoring (see the readout above the editor in views/write.js). Non-blocking
 // — a piece with lint issues can still be saved; these just surface authoring
 // slips early.
 //

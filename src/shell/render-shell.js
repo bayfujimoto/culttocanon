@@ -12,7 +12,7 @@
 //
 // Config shape:
 //   {
-//     identity: { name: 'CULT_TO_CANON', version: 'v0.1.0' },
+//     identity: { name: 'CULT_TO_CANON', version: 'v2.0', tag: 'admin' },  // tag optional
 //     panes: [
 //       { key: 'b', label: 'Browse',     placeholder: '…' },   // left
 //       { key: 'r', label: 'Read',       placeholder: '…' },   // top right
@@ -34,7 +34,7 @@ export function renderShell(root, config) {
     <header class="shell-topbar">
       <div class="shell-identity">
         <span class="shell-identity-name">${escapeHTML(config.identity.name)}</span>
-        <span class="shell-identity-sub">${escapeHTML(config.identity.version)}&nbsp;<span class="shell-identity-cursor"></span></span>
+        <span class="shell-identity-sub"><span class="shell-identity-version" id="shell-identity-version">${escapeHTML(config.identity.version)}</span>${config.identity.tag ? ` <span class="shell-identity-tag">${escapeHTML(config.identity.tag)}</span>` : ""}&nbsp;<span class="shell-identity-cursor"></span></span>
       </div>
       <div class="shell-topbar-breadcrumb" id="shell-topbar-breadcrumb"></div>
     </header>

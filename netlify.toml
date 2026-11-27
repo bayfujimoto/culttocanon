@@ -29,6 +29,13 @@
   to   = "/.netlify/functions/commit-all"
   status = 200
 
+# Admin history endpoint — one entry's private version history, cookie-gated in
+# the function itself.
+[[redirects]]
+  from = "/api/history"
+  to   = "/.netlify/functions/history"
+  status = 200
+
 # Passkey endpoints — challenge/verify, one-time registration, logout.
 [[redirects]]
   from = "/api/passkey/challenge"
