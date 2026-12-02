@@ -141,28 +141,35 @@ body {
      silently absorbs whatever either gutter frees up. This keeps each
      gutter writing exactly one track, so the left handle never disturbs
      pane C and the right handle never disturbs pane A. */
-  grid-template-columns: var(--pane-a-w, 30%) var(--gutter-size) minmax(0, 1fr) var(--gutter-size) var(--pane-c-w, 25%);
+  --track-a: var(--pane-a-w, 30%);
+  --track-c: var(--pane-c-w, 25%);
+  grid-template-columns: var(--track-a) var(--gutter-size) minmax(0, 1fr) var(--gutter-size) var(--track-c);
   grid-template-rows: 1fr;
   padding: 18px 14px 10px;
   gap: 0;
 }
 
-/* Marginalia collapsed: pane C shrinks to a vertical strip on the right edge. */
-.shell-grid.is-collapsed {
-  grid-template-columns: var(--pane-a-w, 30%) var(--gutter-size) 1fr var(--gutter-size) var(--pane-c-collapsed-w, 2em);
-}
+/* Either side pane can collapse to a vertical strip on its edge. Each one
+   only swaps its own track, so the two are independent and the dragged widths
+   come back when a pane is reopened.
+     .is-collapsed    pane C (right)
+     .is-collapsed-a  pane A (left) */
+.shell-grid.is-collapsed   { --track-c: var(--pane-c-collapsed-w, 2em); }
+.shell-grid.is-collapsed-a { --track-a: var(--pane-a-collapsed-w, 2em); }
 
+/* !important: a pane's own stylesheet may set its body's display (Browse makes
+   its body a flex column), and collapsing has to win regardless. */
 .shell-pane.is-collapsed .shell-pane-body {
-  display: none;
+  display: none !important;
 }
 
-/* Collapsed right strip: clip content, show pointer to signal it's clickable. */
+/* Collapsed strip: clip content, show pointer to signal it's clickable. */
 .shell-pane.is-collapsed {
   overflow: hidden;
   cursor: pointer;
 }
 
-/* Rotate the pane label 90° when collapsed to a right strip. */
+/* Rotate the pane label 90° when collapsed to a strip. */
 .shell-pane.is-collapsed .shell-pane-label {
   top: 50%;
   left: 50%;

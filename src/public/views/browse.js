@@ -1,9 +1,12 @@
 // ── Browse view ──────────────────────────────────────────────────────────────
-// One newest-first list of entries. Each row shows the entry's medium, its
-// title, and the day it was written. Shared by the public site and the admin;
-// the admin passes `onNew` (adds a "+ new" button) and `showDrafts` (marks
-// unpublished entries). A row object may carry `mark`, a short word shown in
-// place of the date (the admin uses it for "unsaved").
+// One newest-first list of entries, under a heading for each month. A row is
+// the entry's title, wrapped in full, with its medium beneath when it has one.
+// The day is not shown; the month heading is the date.
+//
+// Shared by the public site and the admin; the admin passes `onNew` (adds a
+// "+ new" button) and `showDrafts` (marks unpublished entries). A row object
+// may carry `mark`, a short word shown beside the medium (the admin uses it
+// for "unsaved").
 //
 // Keyboard navigation moves a cursor through the rows. The site's modes.js
 // calls `moveCursor` and `activateCursor`. The cursor is decoupled from the
@@ -79,7 +82,7 @@ function render() {
     <div class="browse-content">
       ${n === 0
         ? `<div class="browse-empty">nothing here yet</div>`
-        : `<ul class="browse-list browse-list--flat">${_posts.map(renderRow).join("")}</ul>`}
+        : `<ul class="browse-list browse-list--flat">${renderList(_posts)}</ul>`}
     </div>
   `;
 
@@ -96,18 +99,40 @@ function render() {
   paintCursor();
 }
 
+// Rows in the order given, with a month heading wherever the month changes.
+function renderList(posts) {
+  let month = null;
+  let html  = "";
+  for (const p of posts) {
+    const m = monthOf(p.created);
+    if (m !== month) {
+      month = m;
+      html += `<li class="browse-month" role="presentation">${escapeHTML(m)}</li>`;
+    }
+    html += renderRow(p);
+  }
+  return html;
+}
+
 function renderRow(p) {
   const isDraft = _opts.showDrafts && p.visibility !== "public";
-  // YY-MM-DD, e.g. 2026-11-27 → "26-11-27"
-  const date = p.created instanceof Date && !Number.isNaN(+p.created)
-    ? p.created.toISOString().slice(2, 10) : "";
+  const mark    = p.mark || (isDraft ? "draft" : "");
+  const meta    = [
+    p.medium ? `<span class="browse-kind">${escapeHTML(p.medium)}</span>` : "",
+    mark     ? `<span class="browse-mark">${escapeHTML(mark)}</span>` : "",
+  ].filter(Boolean).join(`<span class="browse-sep"> · </span>`);
   return `
     <li class="browse-row${isDraft ? " is-draft" : ""}" data-post-id="${escapeAttr(p.id)}">
-      <span class="browse-kind">${escapeHTML(p.medium || "·")}</span>
       <span class="browse-title">${escapeHTML(p.title || "untitled")}</span>
-      <span class="browse-date">${p.mark ? escapeHTML(p.mark) : isDraft ? "draft" : escapeHTML(date)}</span>
+      ${meta ? `<span class="browse-meta">${meta}</span>` : ""}
     </li>
   `;
+}
+
+// "December 2026". Dates are stored date-only (UTC midnight), so read in UTC.
+function monthOf(d) {
+  if (!(d instanceof Date) || Number.isNaN(+d)) return "undated";
+  return d.toLocaleDateString("en-US", { month: "long", year: "numeric", timeZone: "UTC" });
 }
 
 function paintSelection() {

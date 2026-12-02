@@ -44,6 +44,10 @@ export function renderShell(root, config) {
         <span class="shell-pane-label">
           <span class="shell-pane-letter">${escapeHTML(paneA.key)}</span>${escapeHTML(paneA.label)}
         </span>
+        <button class="shell-pane-collapse" type="button"
+                aria-label="Collapse ${escapeAttr(paneA.label)}" aria-expanded="true"
+                data-collapse-target="${escapeAttr(paneA.key)}"
+                data-collapse-class="is-collapsed-a">&#8722;</button>
         <div class="shell-pane-body">
           ${paneA.placeholder ? renderPlaceholder(paneA.placeholder) : ''}
         </div>
@@ -68,7 +72,8 @@ export function renderShell(root, config) {
         </span>
         <button class="shell-pane-collapse" type="button"
                 aria-label="Collapse ${escapeAttr(paneC.label)}" aria-expanded="true"
-                data-collapse-target="${escapeAttr(paneC.key)}">&#8722;</button>
+                data-collapse-target="${escapeAttr(paneC.key)}"
+                data-collapse-class="is-collapsed">&#8722;</button>
         <div class="shell-pane-body">
           ${paneC.placeholder ? renderPlaceholder(paneC.placeholder) : ''}
         </div>
@@ -99,7 +104,7 @@ export function renderShell(root, config) {
   initClock();
   initMobileTabs(config.panes[0].key);
   initPaneFocus();
-  initMarginaliaCollapse();
+  initPaneCollapse();
   initResize();
   initKeymapLegend(config);
   initHelpOverlay();
@@ -127,8 +132,8 @@ function initResize() {
   const configs = [
     {
       prop: '--pane-a-w',
-      // Left handle stays usable whether or not pane C is collapsed.
-      disabled: () => false,
+      // Left handle is off only while pane A itself is collapsed.
+      disabled: () => grid?.classList.contains('is-collapsed-a'),
       // Pointer: gutter left edge relative to grid = pane A width.
       pctFromPointer: (e) => {
         const rect = grid.getBoundingClientRect();
@@ -196,34 +201,38 @@ function initResize() {
   });
 }
 
-// ── Marginalia collapse — [-] button shrinks pane C to a right strip ─────────
-// Session-only (no persistence); the `is-collapsed` class on shell-grid switches
-// the third column track to a fixed strip width (see shell.css).
-function initMarginaliaCollapse() {
-  const btn  = document.querySelector('.shell-pane-collapse');
+// ── Pane collapse — a [-] button shrinks a side pane to a strip on its edge ──
+// Both side panes (A on the left, C on the right) carry one. Session-only (no
+// persistence). Each button names the class it toggles on shell-grid
+// (`data-collapse-class`), which swaps that pane's column track for a fixed
+// strip width (see shell.css). The middle pane takes the freed room.
+function initPaneCollapse() {
   const grid = document.getElementById('shell-grid');
-  if (!btn || !grid) return;
-  const key  = btn.dataset.collapseTarget;
-  const pane = document.getElementById(`pane-${key}`);
-  if (!pane) return;
-  // The visible label minus the leading single-letter pane key (e.g. "Marginalia").
-  const name = pane.querySelector('.shell-pane-label')?.textContent.trim().slice(1) || 'pane';
+  if (!grid) return;
 
-  function toggle() {
-    const collapsed = grid.classList.toggle('is-collapsed');
-    pane.classList.toggle('is-collapsed', collapsed);
-    btn.innerHTML = collapsed ? '&#43;' : '&#8722;';
-    btn.setAttribute('aria-expanded', String(!collapsed));
-    btn.setAttribute('aria-label', `${collapsed ? 'Expand' : 'Collapse'} ${name}`);
-  }
+  document.querySelectorAll('.shell-pane-collapse').forEach((btn) => {
+    const pane      = document.getElementById(`pane-${btn.dataset.collapseTarget}`);
+    const gridClass = btn.dataset.collapseClass;
+    if (!pane || !gridClass) return;
+    // The visible label minus the leading single-letter pane key (e.g. "Browse").
+    const name = pane.querySelector('.shell-pane-label')?.textContent.trim().slice(1) || 'pane';
 
-  btn.addEventListener('click', (e) => {
-    e.stopPropagation();
-    toggle();
-  });
-  // Clicking anywhere on the collapsed strip re-expands it.
-  pane.addEventListener('click', () => {
-    if (pane.classList.contains('is-collapsed')) toggle();
+    function toggle() {
+      const collapsed = grid.classList.toggle(gridClass);
+      pane.classList.toggle('is-collapsed', collapsed);
+      btn.innerHTML = collapsed ? '&#43;' : '&#8722;';
+      btn.setAttribute('aria-expanded', String(!collapsed));
+      btn.setAttribute('aria-label', `${collapsed ? 'Expand' : 'Collapse'} ${name}`);
+    }
+
+    btn.addEventListener('click', (e) => {
+      e.stopPropagation();
+      toggle();
+    });
+    // Clicking anywhere on the collapsed strip re-expands it.
+    pane.addEventListener('click', () => {
+      if (pane.classList.contains('is-collapsed')) toggle();
+    });
   });
 }
 

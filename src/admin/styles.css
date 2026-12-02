@@ -19,7 +19,7 @@
 
 /* Rows that exist only in this browser, or are not yet public. */
 .browse-row.is-draft .browse-title { color: var(--fg-muted); }
-.browse-row.is-draft .browse-date  { color: var(--accent-orange); }
+.browse-mark { color: var(--accent-orange); }
 
 /* ── Read pane: bar above the entry ──────────────────────────────────────── */
 .write-bar {

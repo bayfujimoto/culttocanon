@@ -77,12 +77,25 @@
   padding: 0 16px 14px;
 }
 
+/* Month heading — the only date in the list. Same small-caps voice as the
+   Marginalia section heads. */
+.browse-month {
+  padding: 14px 8px 5px;
+  font-size: 10px;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: var(--fg-dim);
+  border-bottom: 1px solid var(--border-faint);
+  user-select: none;
+}
+.browse-month:first-child { padding-top: 0; }
+
+/* A row is the title, wrapped in full, with the medium beneath it. */
 .browse-row {
-  display: grid;
-  grid-template-columns: 5ch 1fr auto;
-  gap: 10px;
-  align-items: baseline;
-  padding: 6px 8px;
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  padding: 7px 8px;
   cursor: pointer;
   border-bottom: 1px solid var(--border-faint);
   border-left: 2px solid transparent;
@@ -110,32 +123,27 @@
   border-left-color: var(--identity-accent);
 }
 
-.browse-kind {
-  font-size: var(--text-xs);
-  letter-spacing: 0.04em;
-  color: var(--fg-muted);
-  text-transform: lowercase;
-  font-feature-settings: "tnum";
-}
-
 .browse-title {
   color: var(--fg);
   font-family: var(--font-mono);
   font-size: var(--text-sm);
-  line-height: 1.3;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  line-height: 1.35;
+  overflow-wrap: anywhere;
 }
 
 .browse-row.is-selected .browse-title {
   font-weight: 500;
 }
 
-.browse-date {
-  color: var(--fg-dim);
+.browse-meta {
   font-size: var(--text-xs);
   letter-spacing: 0.04em;
+  color: var(--fg-dim);
+  text-transform: lowercase;
+}
+
+.browse-row.is-selected .browse-meta {
+  color: var(--fg-muted);
 }
 
 .browse-empty {
