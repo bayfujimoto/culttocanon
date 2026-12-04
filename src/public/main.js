@@ -47,7 +47,7 @@ const PUBLIC_KEYMAP_GROUPS = {
   b: [["j/k", "navigate"], ["Enter", "open"],
       ["r", "Read"], ["m", "Marginalia"],
       [":", "cmd"], ["?", "help"]],
-  r: [["b", "Browse"], ["m", "Marginalia"], ["Esc", "reset"],
+  r: [["b", "Browse"], ["m", "Marginalia"], ["s", "spoilers"], ["Esc", "reset"],
       [":", "cmd"], ["?", "help"]],
   m: [["b", "Browse"], ["r", "Read"], ["Esc", "reset"],
       [":", "cmd"], ["?", "help"]],
@@ -60,6 +60,8 @@ const PUBLIC_HELP = {
       ["b", "focus Browse"], ["r", "focus Read"], ["m", "focus Marginalia"] ] },
     { heading: "Browse", rows: [
       ["j / k", "move cursor"], ["Enter", "open entry"] ] },
+    { heading: "Read", rows: [
+      ["s", "show / hide spoilers"] ] },
     { heading: "Command (:)", rows: [
       [":e <id|slug>", "open an entry"], [":q", "close current entry"],
       [":home", "return to /"],
@@ -105,6 +107,43 @@ const margBody   = document.querySelector("#pane-m .shell-pane-body");
 let currentPost = null;
 let diffOpen    = false;   // true while the Read pane shows a version diff
 
+// ── Spoilers ─────────────────────────────────────────────────────────────────
+// Barred by default. The reader's choice lasts for the entry they made it on:
+// opening a different entry bars everything again, so showing the spoilers for
+// one film never shows them for the next. Nothing is remembered between visits.
+// The switch is a button at the end of the entry's medium/date row, mounted
+// only when the entry (or its footnotes) has a spoiler in it; `s` does the same.
+let spoilersShown  = false;
+let spoilersPostId = null;
+
+function setSpoilers(on) {
+  spoilersShown = !!on;
+  document.documentElement.dataset.spoilers = spoilersShown ? "shown" : "hidden";
+  const btn = readBody.querySelector(".spoiler-toggle");
+  if (btn) {
+    btn.textContent = spoilersShown ? "hide spoilers" : "show spoilers";
+    btn.setAttribute("aria-pressed", String(spoilersShown));
+  }
+}
+
+const hasSpoilersOpen = () => !!document.querySelector("#pane-r .spoiler, #pane-m .spoiler");
+
+// Call after Read and Marginalia have been rendered for `post` (or null).
+function syncSpoilers(post) {
+  const id = post ? post.id : null;
+  if (id !== spoilersPostId) { spoilersPostId = id; spoilersShown = false; }
+  const row = readBody.querySelector(".post-kind-row");
+  if (row && hasSpoilersOpen()) {
+    const btn = document.createElement("button");
+    btn.type = "button";
+    btn.className = "spoiler-toggle";
+    btn.title = "show or hide spoilers (s)";
+    btn.addEventListener("click", () => setSpoilers(!spoilersShown));
+    row.append(btn);
+  }
+  setSpoilers(spoilersShown);
+}
+
 // ── Render helpers ──────────────────────────────────────────────────────────
 // State lives in the URL: `/<slug>` shows the post; `/<slug>?v=X.Y.Z` shows
 // the diff for that version. The router resolves the URL into one of the
@@ -135,6 +174,7 @@ function showPost(post) {
   diffOpen    = false;
   renderPost(post, readBody);
   renderMarginalia(margBody, post, marginaliaOptionsFor(post, null));
+  syncSpoilers(post);
   setBrowseSelected(post.id);
 }
 
@@ -176,6 +216,7 @@ function showDiff(post, entry) {
   });
 
   renderMarginalia(margBody, post, marginaliaOptionsFor(post, entry.version));
+  syncSpoilers(post);
   setBrowseSelected(post.id);
 }
 
@@ -207,6 +248,7 @@ function showCurrentDiff(post) {
   });
 
   renderMarginalia(margBody, post, marginaliaOptionsFor(post, "current"));
+  syncSpoilers(post);
   setBrowseSelected(post.id);
 }
 
@@ -224,6 +266,7 @@ function showEmpty() {
     </div>
   `;
   renderMarginalia(margBody, null);
+  syncSpoilers(null);
   setBrowseSelected(null);
 }
 
@@ -236,6 +279,7 @@ function showNotFound(path) {
     </div>
   `;
   renderMarginalia(margBody, null);
+  syncSpoilers(null);
   setBrowseSelected(null);
 }
 
@@ -344,5 +388,6 @@ initModes({
       flashStatus(`:bg ${arg}? try original / pixelated / duotone / off`);
     }
   },
+  onSpoilers:    () => { if (hasSpoilersOpen()) setSpoilers(!spoilersShown); },
   onReset:       () => closeDiff(),
 });

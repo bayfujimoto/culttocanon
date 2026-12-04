@@ -99,6 +99,43 @@
 
 .write-body-wrap { position: relative; }
 
+/* ── Spoilers ────────────────────────────────────────────────────────────────
+   In the back room a spoiler is never barred, only tinted: the reader's black
+   bar at reduced opacity, in the rendered view and in the editor alike. */
+[data-surface="admin"] .spoiler {
+  background: color-mix(in srgb, var(--fg) 22%, transparent);
+}
+[data-surface="admin"] .spoiler-text { visibility: visible; }
+
+/* The editor's tint is drawn by a layer behind the textarea holding the same
+   text. It must wrap exactly as the textarea does, so it takes the same box,
+   face and spacing (see .write-body above) and only its <mark>s are visible. */
+.write-backdrop {
+  position: absolute;
+  top: 0;
+  left: 0;
+  box-sizing: border-box;
+  width: calc(100% + 12px);
+  margin: 0 0 0 -12px;
+  padding: 0 0 0 10px;
+  border-left: 2px solid transparent;
+  font-family: var(--font-serif);
+  font-size: 1rem;
+  line-height: 1.6;
+  letter-spacing: 0.05em;
+  white-space: pre-wrap;
+  overflow-wrap: break-word;
+  color: transparent;
+  pointer-events: none;
+  user-select: none;
+}
+.write-body { position: relative; box-sizing: border-box; }
+.write-spoiler {
+  color: transparent;
+  background: color-mix(in srgb, var(--fg) 22%, transparent);
+  border-radius: 1px;
+}
+
 /* Citation-key autocomplete, anchored under the text. */
 .write-complete {
   position: absolute;
@@ -280,6 +317,6 @@
 
 /* On a phone the fields need to be at least 16px or iOS zooms the page. */
 @media (max-width: 700px) {
-  .write-title, .write-body { margin-left: 0; width: 100%; }
-  .write-body, .adm-input   { font-size: 16px; }
+  .write-title, .write-body, .write-backdrop { margin-left: 0; width: 100%; }
+  .write-body, .write-backdrop, .adm-input   { font-size: 16px; }
 }

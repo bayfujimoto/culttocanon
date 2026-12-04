@@ -11,6 +11,7 @@ import { diffLines, diffSentences, diffWords } from "./line-diff.js";
 import { imageAttributesExtension } from "../markdown/image-attributes.js";
 import { makeImageRendererExtension }  from "../markdown/image-renderer.js";
 import { makeParatextExtensions }      from "../markdown/paratext.js";
+import { spoilerExtension }            from "../markdown/spoiler.js";
 import { enhanceImages }               from "../runtime/ctc-image-reveal.js";
 
 marked.setOptions({
@@ -18,6 +19,9 @@ marked.setOptions({
   breaks:    false,
   pedantic:  false,
 });
+// The shared singleton renders footnote text in Marginalia (marked.parseInline),
+// so a spoiler inside a footnote is barred there too.
+marked.use({ extensions: [spoilerExtension] });
 
 // ── Per-post markdown parsing ──────────────────────────────────────────────
 // The image renderer needs to know the post's folder name (so it can build
@@ -38,6 +42,8 @@ function parseBodyFor(post) {
       // from post.footnotes / post.citations (computed by the loader), so the
       // inline markers match the Marginalia entries exactly.
       ...makeParatextExtensions(post),
+      // ||spoilers|| — see src/markdown/spoiler.js.
+      spoilerExtension,
     ],
   });
   return m.parse(post.body || "");
@@ -317,6 +323,8 @@ export function renderDiff(container, opts = {}) {
     </article>
   `;
 
+  redactDiffSpoilers(container);
+
   container.querySelectorAll(".diff-banner-nav").forEach(btn => {
     btn.addEventListener("click", () => {
       const nav = btn.dataset.nav;
@@ -324,6 +332,48 @@ export function renderDiff(container, opts = {}) {
       else if (nav === "next"  && onNext)  onNext();
       else if (nav === "close" && onClose) onClose();
     });
+  });
+}
+
+// A diff shows the text as written, marks and all — so a spoiler would sit in
+// it in plain sight. Walk each diff line and put the text between a pair of
+// `||` under the same bar the rendered entry uses. The marks stay visible; an
+// unpaired `||` is left alone. Word-diff colouring splits a line into several
+// spans, so the open/closed state is carried across the line's text nodes.
+function redactDiffSpoilers(container) {
+  container.querySelectorAll(".diff-text").forEach((line) => {
+    const total = line.textContent.split("||").length - 1;
+    const paired = total - (total % 2);
+    if (paired === 0) return;
+
+    const nodes = [];
+    const walker = document.createTreeWalker(line, NodeFilter.SHOW_TEXT);
+    while (walker.nextNode()) nodes.push(walker.currentNode);
+
+    let seen = 0;
+    let open = false;
+    for (const node of nodes) {
+      const parts = node.nodeValue.split("||");
+      if (parts.length === 1 && !open) continue;
+      const frag = document.createDocumentFragment();
+      parts.forEach((part, i) => {
+        if (i > 0) {
+          if (seen < paired) open = !open;
+          seen++;
+          frag.append("||");
+        }
+        if (!part) return;
+        if (!open) { frag.append(part); return; }
+        const bar  = document.createElement("span");
+        const text = document.createElement("span");
+        bar.className  = "spoiler";
+        text.className = "spoiler-text";
+        text.textContent = part;
+        bar.append(text);
+        frag.append(bar);
+      });
+      node.replaceWith(frag);
+    }
   });
 }
 

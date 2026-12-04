@@ -44,6 +44,7 @@ function isMobile() {
  *     onCommandQ(),              // `:q`
  *     onCommandHome(),           // `:home`
  *     onCommandBg(arg),          // `:bg <treatment>`
+ *     onSpoilers(),              // `s` — show / hide spoilers
  *     onReset(),                 // Esc pressed (no overlay open)
  *   }
  */
@@ -104,6 +105,13 @@ function onKeyDown(e) {
   // Pane switching
   if (e.key === "b" || e.key === "r" || e.key === "m") {
     setFocusedPane(e.key);
+    e.preventDefault();
+    return;
+  }
+
+  // Spoilers
+  if (e.key === "s") {
+    handlers.onSpoilers?.();
     e.preventDefault();
     return;
   }

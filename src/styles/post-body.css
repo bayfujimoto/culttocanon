@@ -214,3 +214,42 @@
   animation: ctc-paratext-flash 1.3s ease-out;
   border-radius: 2px;
 }
+
+/* ── Spoilers ─────────────────────────────────────────────────────────────────
+   ||text|| in the body (src/markdown/spoiler.js). A black bar until the reader
+   asks to see spoilers; the public site sets data-spoilers="shown" on <html>
+   when they do. The inner span is hidden rather than recoloured, so barred
+   text cannot be selected, searched or read aloud. Not scoped to .post-body:
+   the same bar is used in footnotes (Marginalia) and in diffs.
+   ───────────────────────────────────────────────────────────────────────── */
+.spoiler {
+  background: var(--fg);
+  border-radius: 1px;
+  -webkit-box-decoration-break: clone;
+  box-decoration-break: clone;
+}
+.spoiler-text { visibility: hidden; }
+
+[data-spoilers="shown"] .spoiler      { background: transparent; }
+[data-spoilers="shown"] .spoiler-text { visibility: visible; }
+
+/* The reader's switch, at the end of the medium/date row. */
+.spoiler-toggle {
+  margin-left: auto;
+  background: transparent;
+  border: 1px solid var(--border-faint);
+  border-radius: 1px;
+  color: var(--fg-muted);
+  font-family: inherit;
+  font-size: inherit;
+  letter-spacing: 0.08em;
+  text-transform: lowercase;
+  padding: 0 8px;
+  cursor: pointer;
+}
+.spoiler-toggle:hover { border-color: var(--border); color: var(--fg); }
+.spoiler-toggle[aria-pressed="true"] {
+  background: var(--bg-selected);
+  border-color: var(--border-strong);
+  color: var(--fg);
+}

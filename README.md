@@ -65,6 +65,10 @@ Optional, under "more" in the admin: `subjects`, `links`, `series`, `epigraph`, 
 `history: public`. Footnotes (`[^1]`), citations (`[@key]`) and images still work in
 the text; the editor has buttons for the first two and takes pasted or dropped images.
 
+To hide a spoiler, select the text in the editor and press `spoiler`; it is kept as
+`||the text||`. Readers see a black bar until they choose "show spoilers" (or press
+`s`); the choice resets with each entry. In the admin a spoiler is only tinted.
+
 To add a medium, add a word to `MEDIUM` in `src/lib/vocabularies.js`.
 
 ## Versions

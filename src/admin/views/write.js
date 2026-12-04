@@ -13,6 +13,7 @@
 import { renderPost }       from "../../lib/post-renderer.js";
 import { addImageToQueue }  from "../lib/image-queue.js";
 import { lintParatext }     from "../lib/paratext-lint.js";
+import { toggleSpoilerMarks, spoilerRanges } from "../../markdown/spoiler.js";
 
 export function renderEmpty(container) {
   container.innerHTML = `
@@ -57,12 +58,14 @@ export function renderEditor(container, draft, h = {}) {
       <button type="button" class="browse-toggle" id="write-done" title="done (Esc)">done</button>
       <button type="button" class="browse-toggle" id="pt-footnote" title="insert a footnote: marker at the caret + a definition to fill in">+ footnote</button>
       <button type="button" class="browse-toggle" id="pt-citation" title="insert a citation: marker at the caret + a works-cited row to fill in">+ citation</button>
+      <button type="button" class="browse-toggle" id="pt-spoiler" title="mark the selected text as a spoiler; press again to unmark">spoiler</button>
       <span class="write-lint" id="pt-lint" aria-live="polite"></span>
     </div>
     <div class="write">
       <input class="write-title" id="write-title" type="text" placeholder="title"
              autocomplete="off" value="${escapeAttr(draft.title || "")}" aria-label="title">
       <div class="write-body-wrap">
+        <div class="write-backdrop" aria-hidden="true"></div>
         <textarea class="write-body" id="write-body" placeholder="write"
                   aria-label="text" rows="8">${escapeHTML(draft.body || "")}</textarea>
         <ul class="write-complete" hidden></ul>
@@ -82,7 +85,11 @@ export function renderEditor(container, draft, h = {}) {
   title.addEventListener("keydown", (e) => {
     if (e.key === "Enter") { e.preventDefault(); body.focus(); }
   });
+  const backdrop = container.querySelector(".write-backdrop");
+  const paintSpoilers = () => { backdrop.innerHTML = spoilerBackdropHTML(body.value); };
+
   body.addEventListener("input", () => {
+    paintSpoilers();
     grow();
     updateLint(container, body);
     h.onInput?.({ body: body.value });
@@ -91,10 +98,16 @@ export function renderEditor(container, draft, h = {}) {
   container.querySelector("#write-done").addEventListener("click", () => h.onDone?.());
   container.querySelector("#pt-footnote").addEventListener("click", () => insertFootnote(body));
   container.querySelector("#pt-citation").addEventListener("click", () => insertCitation(body));
+  // mousedown is cancelled so the click never takes focus (and the selection)
+  // out of the text.
+  const spoilerBtn = container.querySelector("#pt-spoiler");
+  spoilerBtn.addEventListener("mousedown", (e) => e.preventDefault());
+  spoilerBtn.addEventListener("click", () => toggleSpoiler(body, h));
 
   wireImageUpload(body, h);
   wireCitationAutocomplete(container, body);
   updateLint(container, body);
+  paintSpoilers();
   grow();
 
   const target = h.focus === "title" ? title : body;
@@ -165,6 +178,32 @@ function insertAtCaret(textarea, text) {
   const pos = start + text.length;
   textarea.selectionStart = textarea.selectionEnd = pos;
   textarea.dispatchEvent(new Event("input", { bubbles: true }));
+}
+
+// ── Spoilers ─────────────────────────────────────────────────────────────────
+// The button wraps the selection in `||…||` (or unwraps it). A textarea cannot
+// style part of its own text, so the grey bar over a marked stretch is drawn
+// by a layer behind it: the same text in the same face and column, invisible
+// except for the <mark> behind each spoiler.
+function toggleSpoiler(body, h) {
+  const res = toggleSpoilerMarks(body.value, body.selectionStart, body.selectionEnd);
+  if (!res) { h.flash?.("select the text to mark as a spoiler"); return; }
+  body.value = res.value;
+  body.setSelectionRange(res.start, res.end);
+  body.dispatchEvent(new Event("input", { bubbles: true }));
+  body.focus();
+}
+
+function spoilerBackdropHTML(text) {
+  let html = "";
+  let at = 0;
+  for (const [start, end] of spoilerRanges(text)) {
+    html += escapeHTML(text.slice(at, start));
+    html += `<mark class="write-spoiler">${escapeHTML(text.slice(start, end))}</mark>`;
+    at = end;
+  }
+  // A trailing newline has no height of its own in a div; the space gives it one.
+  return html + escapeHTML(text.slice(at)) + " ";
 }
 
 // ── Footnote / citation insert helpers ───────────────────────────────────────
